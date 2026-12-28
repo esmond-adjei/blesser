@@ -159,6 +159,6 @@ async def share_opportunity(
 ):
     """Share link, images and captions; the link carries who shared it."""
     opp = await opp_service.get_or_404(session, opportunity_id, public=False)
-    if opp.status not in share.SHAREABLE:
+    if not share.shareable(opp):
         raise NotFoundError("Opportunity not found")
     return share.kit(opp, current.id)

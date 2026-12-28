@@ -10,6 +10,7 @@ from sqlalchemy import delete
 from api.applications.models import Application
 from api.core.config import settings
 from api.core.db import SessionLocal
+from api.core.time import utcnow_naive
 from api.main import app
 from api.opportunities import service as opp_service
 from api.opportunities import share
@@ -63,6 +64,7 @@ def _add(**fields) -> Opportunity:
                 source_url="https://example.org/apply",
                 status=fields.pop("status", "published"),
                 audience=fields.pop("audience", "public"),
+                published_at=fields.pop("published_at", utcnow_naive()),
                 source="agent",
                 dedupe_key=opp_service.dedupe_key(org, title),
                 **fields,

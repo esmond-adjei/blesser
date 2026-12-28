@@ -35,11 +35,7 @@ async def by_slug(session, slug):
     old = await session.get(m.SlugHistory, slug) if row is None else None
     if old:
         row = await session.get(Opportunity, old.opportunity_id)
-    if (
-        row is None
-        or row.audience != "public"
-        or row.status not in ("published", "archived")
-    ):
+    if row is None or row.audience != "public" or not share.shareable(row):
         raise NotFoundError("Opportunity not found")
     return row
 
@@ -130,7 +126,7 @@ async def shared(token: str, session: AsyncSession = Depends(get_session)):
     """What a share link may show: members-only rows too, but never their official link."""
     ids = share.read_token(token)
     row = await session.get(Opportunity, ids[0]) if ids else None
-    if row is None or row.status not in share.SHAREABLE:
+    if row is None or not share.shareable(row):
         raise NotFoundError("Shared opportunity not found")
     return share.teaser(row)
 

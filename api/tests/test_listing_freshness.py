@@ -216,6 +216,7 @@ def test_new_cycle_reopens_an_archived_listing_under_its_new_name():
         status="archived",
         deadline="2026-01-01",
         deadline_date=today - timedelta(days=60),
+        published_at=days_ago(400),
     )
     ahead = today + timedelta(days=40)
     id, created, updated = agent_save("Seed Grant 2027", ahead.isoformat())
@@ -237,6 +238,31 @@ def test_unsure_new_cycle_reopens_into_review():
     )
     row = read(old)
     assert row.status == "in_review" and row.review_reason == "agent_find"
+
+
+def test_a_find_that_closed_in_review_is_archived_and_reopens_into_review():
+    today = opp_service.today()
+    yesterday = today - timedelta(days=1)
+    closed = add(status="in_review", deadline_date=yesterday, audience="public")
+    waiting = [
+        add("Open Grant", status="in_review", deadline_date=today),
+        add("Rolling", status="in_review", deadline_date=yesterday, rolling=True),
+        add("Undated", status="in_review"),
+        add("Draft", status="draft", deadline_date=yesterday),
+    ]
+
+    async def archive():
+        async with SessionLocal() as session:
+            return await auto_archive(session)
+
+    assert run(archive()) == 1
+    assert read(closed).status == "archived"
+    assert "archived" not in [read(id).status for id in waiting]
+    public = TestClient(app).get("/api/public/opportunities/seed-grant")
+    assert public.status_code == 404
+    agent_save("Seed Grant 2027", (today + timedelta(days=40)).isoformat())
+    row = read(closed)
+    assert row.status == "in_review" and row.published_at is None
 
 
 def test_staff_archive_with_future_deadline_is_not_reopened():
@@ -692,7 +718,7 @@ def test_undated_listings_nothing_confirms_expire():
 
 
 def test_stale_expiry_can_be_reopened_by_a_new_cycle():
-    id = add(status="archived", check_outcome="stale")
+    id = add(status="archived", check_outcome="stale", published_at=days_ago(200))
     ahead = opp_service.today() + timedelta(days=20)
     agent_save("Seed Grant", ahead.isoformat())
     assert read(id).status == "published"
@@ -892,6 +918,7 @@ def test_scheduled_agent_check_reopens_a_new_cycle_end_to_end(monkeypatch):
         status="archived",
         deadline="2026-01-10",
         deadline_date=today - timedelta(days=100),
+        published_at=days_ago(400),
     )
     ahead = today + timedelta(days=45)
     text = f"Seed Grant 2027 by Accra Fund. Application deadline: {ahead.isoformat()}."
@@ -1075,6 +1102,7 @@ def test_batch_check_reopens_a_new_cycle(monkeypatch):
         status="archived",
         deadline="2026-01-10",
         deadline_date=today - timedelta(days=100),
+        published_at=days_ago(400),
     )
     ahead = today + timedelta(days=45)
     row, _ = _recheck(

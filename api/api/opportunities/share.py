@@ -16,8 +16,15 @@ from api.opportunities import models as m
 SHORT_LIMIT = 280
 FORMATS = ("square", "wide", "story")
 _MAC_BYTES = 12
-SHAREABLE = ("published", "archived")
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{20,200}$")
+
+
+def shareable(opp: m.Opportunity) -> bool:
+    """Published, or closed after being published; never one closed in review."""
+    return opp.status == "published" or (
+        opp.status == "archived" and opp.published_at is not None
+    )
+
 
 _CATEGORY_TAGS = {
     "startup": "#Startups",

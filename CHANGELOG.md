@@ -19,6 +19,7 @@
 - Notifications: an in-app inbox with older entries on request, select, and delete with undo, browser push and email for deadline reminders and scan results, with quiet hours, a daily digest and per-kind settings.
 - The web app builds on Node 26 LTS.
 - The crawler reads the newest pages first: feed items by publish date, sitemaps by last-updated date, then sources that have produced saves. Duplicate URL checks use a stored, indexed normalized URL.
+- The review queue lists the closest deadlines first, and finds whose deadline passes while they wait leave it by themselves.
 - Every opportunity has its own woven cloth, drawn from its name, on its share card and at the top of its page.
 - Scans read pages together and extract several per model call, so a scan takes about a minute and far fewer tokens, and a listing check asks the model once instead of running an agent. `SCAN_AGENT_MODE=planner` brings the agent back.
 - The crawler reads PDF calls in a sandboxed parser with size, page, time and memory limits, and ten more Ghana sources are seeded: the Ghana Scholarships Authority, University of Ghana and KNUST notices, AREF, the Japan embassy and GREAT Scholarships (GEA and GETFund are seeded disabled).

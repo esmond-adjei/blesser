@@ -172,6 +172,7 @@ def test_visibility_and_exact_public_schema(status, audience):
         audience=audience,
         editor_note="private staff note",
         review_reason="reported",
+        published_at=utcnow_naive(),
     )
     c = client()
     response = c.get(f"/api/public/opportunities/{row['slug']}")
@@ -917,7 +918,9 @@ def test_registration_tracks_slug_and_default_community_review():
 
 def test_auto_archive_runs_daily_respects_setting_and_skips_rolling():
     today = utcnow_naive().date()
-    closed = add(deadline_date=today - timedelta(days=1))
+    closed = add(
+        deadline_date=today - timedelta(days=1), published_at=utcnow_naive()
+    )
     current = add("Today Grant", deadline_date=today)
     rolling = add(
         "Rolling Grant", deadline_date=today - timedelta(days=1), rolling=True
@@ -933,10 +936,11 @@ def test_auto_archive_runs_daily_respects_setting_and_skips_rolling():
     set_setting("auto_archive", False)
     assert run(archive()) == 0
     set_setting("auto_archive", True)
-    assert run(archive()) == 1
+    assert run(archive()) == 2
     assert run(archive()) == 0
-    assert read(Opportunity, closed["id"]).status == "archived"
-    for row in (current, rolling, review):
+    for row in (closed, review):
+        assert read(Opportunity, row["id"]).status == "archived"
+    for row in (current, rolling):
         assert read(Opportunity, row["id"]).status != "archived"
     assert (
         client().get(f"/api/public/opportunities/{closed['slug']}").json()["closed"]

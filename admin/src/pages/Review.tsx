@@ -48,9 +48,9 @@ export default function Review() {
     sort:
       tab === "agent"
         ? "created"
-        : ((["deadline", "created"] as const).find(
+        : ((["updated", "created"] as const).find(
             (s) => s === params.get("sort"),
-          ) ?? "updated"),
+          ) ?? "deadline"),
     limit,
   };
   const list = useInfiniteQuery({
@@ -212,8 +212,8 @@ export default function Review() {
                     value={params.get("sort") || ""}
                     onChange={(value) => filter("sort", value)}
                     options={[
-                      { value: "", label: "Last updated" },
-                      { value: "deadline", label: "Closing soonest" },
+                      { value: "", label: "Closing soonest" },
+                      { value: "updated", label: "Last updated" },
                       { value: "created", label: "Newest" },
                     ]}
                   />

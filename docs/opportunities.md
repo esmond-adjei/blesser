@@ -73,7 +73,7 @@ Member scan quotas default to 3 per hour and 10 per day. Admin settings can chan
 
 Scans can repeat on a schedule; see [Scheduled scans](#scheduled-scans). The old catalogue sweep (`sweep_hours`) is now the first staff schedule.
 
-The worker also runs an archive pass once per UTC date. With `auto_archive = true`, it archives published opportunities whose `deadline_date` is before today. Rolling opportunities are skipped. It also archives undated and rolling listings that nothing has confirmed (`verified_at`, else `created_at`) for `freshness.stale_days`, default 120, with `check_outcome = stale`, so an undated listing does not stay open forever. Existing tracked applications retain their copied listing details.
+The worker also runs an archive pass once per UTC date. With `auto_archive = true`, it archives published opportunities, and ones still in review, whose `deadline_date` is before today. One that was never published has no public page or share link, and goes back to review if its source opens a new cycle. Rolling opportunities are skipped. It also archives undated and rolling listings that nothing has confirmed (`verified_at`, else `created_at`) for `freshness.stale_days`, default 120, with `check_outcome = stale`, so an undated listing does not stay open forever. Existing tracked applications retain their copied listing details.
 
 ### Scheduled listing checks
 

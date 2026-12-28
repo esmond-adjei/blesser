@@ -9,7 +9,8 @@ from api.opportunities.models import Opportunity
 
 
 async def auto_archive(session):
-    """Once per UTC date: archive passed deadlines, and undated listings gone stale.
+    """Once per UTC date: archive passed deadlines (published or waiting for review), and
+    undated listings gone stale.
 
     An undated or rolling listing counts as open only while something confirms it: the
     scheduled checks (freshness.py) re-read it every `recheck_days`, so one that nothing
@@ -30,7 +31,7 @@ async def auto_archive(session):
     result = await session.execute(
         update(Opportunity)
         .where(
-            Opportunity.status == "published",
+            Opportunity.status.in_(("published", "in_review")),
             Opportunity.rolling.is_(False),
             Opportunity.deadline_date < today,
         )

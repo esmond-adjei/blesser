@@ -551,20 +551,20 @@ async def upsert_from_agent(
     ):
         # A closed listing whose source now shows an open cycle: reopen it under the
         # cycle's own name. Held for review when the extraction was unsure.
+        # One that closed before anyone reviewed it goes back to the queue.
+        review = low_confidence or opp.published_at is None
         opp.status = (
             m.OpportunityStatus.in_review.value
-            if low_confidence
+            if review
             else m.OpportunityStatus.published.value
         )
-        opp.review_reason = "agent_find" if low_confidence else None
+        opp.review_reason = (opp.review_reason or "agent_find") if review else None
         opp.title = data.title.strip() or opp.title
         # The cycle may have moved to a new page; point at the one just verified.
         opp.source_url = data.source_url.strip()
         opp.link = (data.link or data.source_url).strip()
         opp.source_hash = ""
         opp.check_outcome = "reopened"
-        if opp.published_at is None and not low_confidence:
-            opp.published_at = now
         updated.append("status")
     opp.verified_at = now
     await session.flush()
