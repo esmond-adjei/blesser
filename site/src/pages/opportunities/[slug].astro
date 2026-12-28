@@ -108,21 +108,17 @@ const sourceWording =
                 <span class="sr-only">(opens in a new tab)</span>
               </a>
             )}
-            {!closed && (
-              <div class="ml-auto flex items-center gap-1 sm:-mr-2.5">
-                {opp.deadline_date && !opp.rolling && (
-                  <a
-                    href={withBase(`/api/public/opportunities/${encodeURIComponent(opp.slug)}/calendar.ics`)}
-                    class={cn(buttonVariants({ variant: "quiet", iconOnly: true }))}
-                    download={`${opp.slug}.ics`}
-                    aria-label="Add to calendar"
-                    title="Add to calendar"
-                  >
-                    <CalendarIcon />
-                  </a>
-                )}
-                {kit && <ShareBox kit={kit} title={opp.title} slug={opp.slug} />}
-              </div>
+            {kit && <ShareBox kit={kit} title={opp.title} slug={opp.slug} />}
+            {!closed && opp.deadline_date && !opp.rolling && (
+              <a
+                href={withBase(`/api/public/opportunities/${encodeURIComponent(opp.slug)}/calendar.ics`)}
+                class={cn(buttonVariants({ variant: "quiet", iconOnly: true }), "ml-auto sm:-mr-2.5")}
+                download={`${opp.slug}.ics`}
+                aria-label="Add to calendar"
+                title="Add to calendar"
+              >
+                <CalendarIcon />
+              </a>
             )}
           </div>
         </div>

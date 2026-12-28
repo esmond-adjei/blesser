@@ -5,10 +5,21 @@
 @import "@blesser/ui/theme.css";
 @import "@blesser/ui/motion.css";
 
+@theme inline {
+  --color-footer: var(--footer);
+  --color-footer-step: var(--footer-step);
+}
+
 @layer base {
   :root {
     /* The phone in the app pictures, dark in both themes. */
     --device: #14241c;
+    /* The kind drawings' own colours, the same in both themes like the illustrations. */
+    --paper: #fdfcf7;
+    --leaf: #7fb096;
+    --forest-ink: #24583f;
+    --footer: #1d3d32;
+    --footer-step: #2c5545;
   }
 
   * {

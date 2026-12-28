@@ -1,48 +1,74 @@
 ---
 import { Logo, Wordmark, buttonVariants, cn } from "@blesser/ui"
-import { MenuIcon } from "./icons"
-import { loginUrl, registerUrl, withBase } from "../lib/config"
+import { ChevronDownIcon, MenuIcon } from "./icons"
+import { KindIcon } from "./KindArt"
+import { registerUrl, withBase } from "../lib/config"
+import { CATEGORY_LANDINGS, LANDINGS, menuLandings } from "../lib/landings"
 
-const NAV = [
-  { href: "/opportunities", label: "Opportunities" },
-  { href: "/grants", label: "Grants" },
-  { href: "/scholarships", label: "Scholarships" },
-  { href: "/fellowships", label: "Fellowships" },
-  { href: "/accelerators", label: "Accelerators" },
-  { href: "/about", label: "About" },
-].map((item) => ({ ...item, href: withBase(item.href) }))
+const kinds = [
+  ...(await menuLandings()).map((l) => ({ title: l.title, brief: l.brief, kind: "kind" in l.filter ? l.filter.kind : "other", href: withBase(`/${l.slug}`) })),
+  { title: "All opportunities", brief: "See everything you can apply for", kind: "other", href: withBase("/opportunities") },
+]
+const audiences = CATEGORY_LANDINGS.map((l) => ({ href: withBase(`/${l.slug}`), label: l.title }))
+const about = withBase("/about")
 
 const path = Astro.url.pathname
-const current = (href: string) => (path === href || path.startsWith(`${href}/`) ? "page" : undefined)
+const current = (href: string) => (path === href ? "page" : undefined)
+const browsing = path.startsWith(withBase("/opportunities")) || LANDINGS.some((l) => path === withBase(`/${l.slug}`))
+const navItem =
+  "inline-flex h-control-md cursor-pointer items-center gap-1.5 rounded-full px-3 text-callout text-ink-secondary no-underline transition-colors duration-160 select-none hover:bg-surface-sunk hover:text-ink aria-[current=page]:bg-forest-soft aria-[current=page]:text-link"
 ---
 
-<header class="bg-panel">
-  <div class="site-container flex h-16 items-center gap-6 lg:h-20">
-    <a href={withBase("/")} class="flex min-h-control-md items-center gap-1 rounded-sm no-underline" aria-label="Blesser home">
+<header class="relative z-40 bg-panel">
+  <div class="site-container flex h-16 items-center justify-between gap-6 max-[379px]:gap-2 lg:grid lg:h-20 lg:grid-cols-[1fr_auto_1fr]">
+    <a href={withBase("/")} class="flex min-h-control-md items-center gap-1 justify-self-start rounded-sm no-underline" aria-label="Blesser home">
       <Logo title="" className="size-9" motion="sunrise" />
       <Wordmark motion="sunrise" className="text-[28px]" />
     </a>
-    <nav aria-label="Main" class="hidden flex-1 lg:block">
-      <ul class="m-0 flex list-none items-center gap-1 p-0">
-        {
-          NAV.map((item) => (
-            <li>
-              <a
-                href={item.href}
-                aria-current={current(item.href)}
-                class="inline-flex h-control-md items-center rounded-full px-3 text-callout text-ink-secondary no-underline transition-colors duration-160 hover:bg-surface-sunk hover:text-ink aria-[current=page]:bg-forest-soft aria-[current=page]:text-link"
-              >
-                {item.label}
-              </a>
-            </li>
-          ))
-        }
-      </ul>
+    <nav aria-label="Main" class="hidden items-center gap-1 lg:flex">
+      <details data-menu class="group">
+        <summary class={cn(navItem, "list-none group-open:bg-surface-sunk group-open:text-ink [&::-webkit-details-marker]:hidden [&_svg]:size-4", browsing && "text-ink")}>
+          Opportunities
+          <span class="contents group-open:[&_svg]:rotate-180"><ChevronDownIcon /></span>
+        </summary>
+        <div class="site-container absolute inset-x-0 top-full">
+          <div class="rounded-lg bg-surface-raised p-4 shadow-elevation-3">
+            <ul class="m-0 grid list-none grid-cols-4 gap-1 p-0">
+              {
+                kinds.map((l) => (
+                  <li>
+                    <a
+                      href={l.href}
+                      aria-current={current(l.href)}
+                      class="group/item block h-full rounded-md p-3 text-ink no-underline transition-colors duration-160 hover:bg-highlight aria-[current=page]:bg-forest-soft"
+                    >
+                      <span class="grid h-26 place-items-center rounded-sm bg-forest-soft transition-colors duration-160 group-hover/item:bg-sun-soft">
+                        <KindIcon kind={l.kind} className="illustration size-20" />
+                      </span>
+                      <span class="mt-3 block text-headline">{l.title}</span>
+                      <span class="mt-0.5 block text-callout text-ink-secondary">{l.brief}</span>
+                    </a>
+                  </li>
+                ))
+              }
+            </ul>
+            <ul class="m-0 mt-3 flex list-none gap-1 border-t border-separator p-0 pt-3">
+              {
+                audiences.map((l) => (
+                  <li>
+                    <a href={l.href} aria-current={current(l.href)} class={cn(navItem, "font-medium text-ink hover:bg-highlight")}>{l.label}</a>
+                  </li>
+                ))
+              }
+            </ul>
+          </div>
+        </div>
+      </details>
+      <a href={about} aria-current={current(about)} class={navItem}>About</a>
     </nav>
-    <div class="ml-auto flex items-center gap-2">
-      <a href={loginUrl()} class={cn(buttonVariants({ variant: "quiet" }), "hidden hover:bg-surface-sunk sm:inline-flex")}>Sign in</a>
-      <a href={registerUrl()} class={cn(buttonVariants({ variant: "secondary" }), "hidden bg-transparent hover:bg-surface-sunk sm:inline-flex")}>Create account</a>
-      <details data-menu class="relative lg:hidden">
+    <div class="flex items-center gap-2 justify-self-end">
+      <a href={registerUrl()} class={cn(buttonVariants({ variant: "primary" }), "max-[379px]:px-3.5")}>Get started</a>
+      <details data-menu class="lg:hidden">
         <summary
           class={cn(buttonVariants({ variant: "quiet", iconOnly: true }), "list-none hover:bg-surface-sunk [&::-webkit-details-marker]:hidden [&_svg]:size-6")}
           aria-label="Menu"
@@ -50,26 +76,40 @@ const current = (href: string) => (path === href || path.startsWith(`${href}/`) 
         >
           <MenuIcon />
         </summary>
-        <nav aria-label="Main" class="absolute right-0 z-40 mt-2 w-64 rounded-md bg-surface-raised p-2 shadow-elevation-3">
-          <ul class="m-0 list-none p-0">
+        <nav aria-label="Main" class="nice-scroll absolute inset-x-4 top-full max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-lg bg-surface-raised p-3 shadow-elevation-3 sm:inset-x-6">
+          <ul class="m-0 grid list-none grid-cols-2 gap-1 p-0 sm:grid-cols-3">
             {
-              NAV.map((item) => (
+              kinds.map((l) => (
                 <li>
                   <a
-                    href={item.href}
-                    aria-current={current(item.href)}
-                    class="flex min-h-11 items-center rounded-sm px-3 text-ink no-underline hover:bg-highlight aria-[current=page]:bg-forest-soft aria-[current=page]:text-link"
+                    href={l.href}
+                    aria-current={current(l.href)}
+                    class="flex h-full flex-col items-start gap-2 rounded-md p-2 text-callout font-semibold text-ink no-underline hover:bg-highlight aria-[current=page]:bg-forest-soft"
                   >
-                    {item.label}
+                    <span class="grid h-18 w-full place-items-center rounded-md bg-forest-soft">
+                      <KindIcon kind={l.kind} className="illustration size-14" />
+                    </span>
+                    {l.title}
                   </a>
                 </li>
               ))
             }
           </ul>
-          <div class="mt-2 flex flex-col gap-2 border-t border-separator p-1 pt-3 sm:hidden">
-            <a href={registerUrl()} class={buttonVariants({ variant: "primary", size: "lg" })}>Create account</a>
-            <a href={loginUrl()} class={buttonVariants({ variant: "secondary", size: "lg" })}>Sign in</a>
-          </div>
+          <ul class="m-0 mt-2 list-none border-t border-separator p-0 pt-2">
+            {
+              [...audiences, { href: about, label: "About" }].map((l) => (
+                <li>
+                  <a
+                    href={l.href}
+                    aria-current={current(l.href)}
+                    class="flex min-h-11 items-center rounded-sm px-3 text-ink no-underline hover:bg-highlight aria-[current=page]:bg-forest-soft aria-[current=page]:text-link"
+                  >
+                    {l.label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
         </nav>
       </details>
     </div>

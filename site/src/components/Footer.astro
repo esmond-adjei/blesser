@@ -1,54 +1,75 @@
 ---
-import { Logo, Wordmark, buttonVariants, cn } from "@blesser/ui"
-import { CATEGORY_LANDINGS, KIND_LANDINGS } from "../lib/landings"
-import { withBase } from "../lib/config"
+import { buttonVariants, cn } from "@blesser/ui"
+import { CATEGORY_LANDINGS, menuLandings } from "../lib/landings"
+import { loginUrl, registerUrl, withBase } from "../lib/config"
 import { MoonIcon, SunIcon } from "./icons"
 
 const year = new Date().getUTCFullYear()
+const kinds = await menuLandings()
+const audiences = CATEGORY_LANDINGS.map((l) => ({ href: withBase(`/${l.slug}`), label: l.title }))
 const columns = [
-  { title: "Who it's for", links: CATEGORY_LANDINGS.map((l) => ({ href: `/${l.slug}`, label: l.slug.charAt(0).toUpperCase() + l.slug.slice(1) })) },
-  { title: "Browse", links: [{ href: "/opportunities", label: "All opportunities" }, ...KIND_LANDINGS.slice(0, 4).map((l) => ({ href: `/${l.slug}`, label: l.title }))] },
+  { title: "Find", links: [{ href: withBase("/opportunities"), label: "All opportunities" }, ...kinds.slice(0, 5).map((l) => ({ href: withBase(`/${l.slug}`), label: l.title }))] },
+  {
+    title: "Your account",
+    links: [
+      { href: registerUrl(), label: "Create account" },
+      { href: loginUrl(), label: "Sign in" },
+    ],
+  },
   {
     title: "Blesser",
     links: [
-      { href: "/about", label: "About" },
-      { href: "/privacy", label: "Privacy" },
-      { href: "/terms", label: "Terms" },
+      { href: withBase("/about"), label: "About" },
+      { href: withBase("/privacy"), label: "Privacy" },
+      { href: withBase("/terms"), label: "Terms" },
     ],
   },
 ]
+const link = "inline-flex min-h-control-md min-w-control-md items-center text-on-forest no-underline hover:underline focus-visible:outline-on-forest"
 ---
 
-<footer class="mt-16 border-t border-separator md:mt-24">
-  <div class="site-container grid grid-cols-2 gap-x-6 gap-y-8 pt-10 pb-6 md:grid-cols-[1.6fr_1fr_1fr_1fr] md:pt-14">
-    <a href={withBase("/")} class="col-span-full flex min-h-control-md items-center gap-1 self-start justify-self-start rounded-sm no-underline md:col-span-1" aria-label="Blesser home">
-      <Logo title="" className="size-8" />
-      <Wordmark />
-    </a>
-    {
-      columns.map((col) => (
-        <nav aria-label={col.title} class={cn(col.title === "Browse" && "max-md:col-start-2 max-md:row-span-2 max-md:row-start-2")}>
-          <h2 class="m-0 mb-1 text-callout font-semibold text-ink">{col.title}</h2>
-          <ul class="m-0 list-none p-0 text-callout">
-            {col.links.map((l) => (
-              <li>
-                <a class="inline-flex min-h-control-md min-w-control-md items-center text-ink-secondary no-underline hover:text-ink hover:underline" href={withBase(l.href)}>
-                  {l.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      ))
-    }
+<footer class="relative isolate mt-20 overflow-hidden bg-footer text-on-forest md:mt-32">
+  <div class="site-container grid gap-x-12 gap-y-10 pt-12 md:pt-20 lg:grid-cols-[1.3fr_2fr]">
+    <nav aria-label="Who it's for">
+      <ul class="m-0 list-none p-0">
+        {audiences.map((l) => (
+          <li>
+            <a href={l.href} class="inline-block py-1 type-title-1 text-on-forest no-underline decoration-sun decoration-[3px] underline-offset-[6px] hover:underline focus-visible:outline-on-forest md:text-[44px] md:leading-[52px]">{l.label}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+    <div class="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3">
+      {
+        columns.map((col) => (
+          <nav aria-label={col.title} class={cn(col.title === "Find" && "max-sm:row-span-2")}>
+            <h2 class="m-0 mb-1 text-callout font-semibold text-on-forest/75">{col.title}</h2>
+            <ul class="m-0 list-none p-0 text-callout">
+              {col.links.map((l) => <li><a class={link} href={l.href}>{l.label}</a></li>)}
+            </ul>
+          </nav>
+        ))
+      }
+    </div>
   </div>
-  <div class="site-container flex items-center justify-between pb-6 text-footnote text-ink-secondary">
+  <div class="site-container flex items-center justify-between pt-8 text-footnote text-on-forest/75 md:pt-12">
     <span>© {year} Blesser</span>
-    <button type="button" hidden data-theme-switch class={cn(buttonVariants({ variant: "quiet", iconOnly: true }), "-mr-2.5")}>
+    <button type="button" hidden data-theme-switch class={cn(buttonVariants({ variant: "quiet", iconOnly: true }), "-mr-2.5 text-on-forest hover:bg-on-forest/15 focus-visible:outline-on-forest")}>
       <span class="contents dark:hidden"><MoonIcon /></span>
       <span class="hidden dark:contents"><SunIcon /></span>
     </button>
   </div>
+  <a href={withBase("/")} aria-label="Blesser home" class="site-container relative mt-6 block focus-visible:outline-on-forest md:mt-8">
+    <svg viewBox="0 0 1200 236" aria-hidden="true" class="block w-full">
+      <text x="-10" y="212" textLength="800" lengthAdjust="spacingAndGlyphs" class="fill-on-forest font-sans font-extrabold" font-size="262" letter-spacing="-10">blesser</text>
+      <circle cx="1010" cy="150" r="132" class="fill-sun" />
+      <g class="fill-footer-step">
+        <rect x="918" y="104" width="184" height="50" />
+        <rect x="868" y="150" width="284" height="50" />
+        <rect x="820" y="196" width="380" height="50" />
+      </g>
+    </svg>
+  </a>
 </footer>
 
 <script>

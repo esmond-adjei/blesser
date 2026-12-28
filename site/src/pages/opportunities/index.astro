@@ -31,7 +31,7 @@ const pageNote = filters.page > 1 ? `, page ${filters.page}` : ""
 
 <Base
   title={`${heading}${pageNote}`}
-  description="Browse open grants, fellowships, scholarships and accelerators for startups, researchers and students in Ghana."
+  description="Find open grants, fellowships, scholarships and accelerators you can apply for from Ghana, soonest deadline first."
   path="/opportunities"
   noindex={filtered || filters.page > 1 || filters.sort === "new"}
 >
@@ -51,7 +51,7 @@ const pageNote = filters.page > 1 ? `, page ${filters.page}` : ""
           />
         ) : (
           <>
-            <h2 id="results" class="m-0 text-callout text-ink-secondary" aria-live="polite">
+            <h2 id="results" class="m-0 mb-5 text-callout text-ink-secondary" aria-live="polite">
               <span data-count>{plural(result.total, "opportunity", "opportunities")}</span>
               <span data-page-note>{filters.page > 1 && `, page ${filters.page}`}</span>
             </h2>
@@ -59,7 +59,7 @@ const pageNote = filters.page > 1 ? `, page ${filters.page}` : ""
               <ClientListing items={result.items} filters empty={{ title: "Nothing matches those filters" }} />
             ) : (
               <>
-                <OpportunityList items={result.items} />
+                <OpportunityList items={result.items} lead={!filtered && filters.page === 1} />
                 <Pagination total={result.total} page={filters.page} pageSize={PAGE_SIZE} />
               </>
             )}
