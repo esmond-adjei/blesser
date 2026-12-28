@@ -1,6 +1,6 @@
 # Blesser public site
 
-The public website (`blesser.org`): Astro, server-rendered by the Node adapter, styled with `@blesser/ui`. It reads only `/api/public/*` (see `docs/api-contract.md`) and ships no client JavaScript.
+The public website (`blesser.org`): Astro, server-rendered by the Node adapter, styled with `@blesser/ui`. It reads only `/api/public/*` (see `docs/api-contract.md`) and works without JavaScript; small scripts add the menus, theme switch and share box.
 
 ```bash
 npm run -w site dev      # http://localhost:4321, from the repo root

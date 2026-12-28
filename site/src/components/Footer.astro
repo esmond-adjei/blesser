@@ -1,50 +1,38 @@
 ---
-import { Logo, Wordmark } from "@blesser/ui"
+import { Logo, Wordmark, buttonVariants, cn } from "@blesser/ui"
 import { CATEGORY_LANDINGS, KIND_LANDINGS } from "../lib/landings"
-import { loginUrl, registerUrl, withBase } from "../lib/config"
+import { withBase } from "../lib/config"
+import { MoonIcon, SunIcon } from "./icons"
 
 const year = new Date().getUTCFullYear()
 const columns = [
-  {
-    title: "Who it's for",
-    links: CATEGORY_LANDINGS.map((l) => ({ href: withBase(`/${l.slug}`), label: l.slug.charAt(0).toUpperCase() + l.slug.slice(1) })),
-  },
-  {
-    title: "Browse",
-    links: [{ href: withBase("/opportunities"), label: "All opportunities" }, ...KIND_LANDINGS.slice(0, 4).map((l) => ({ href: withBase(`/${l.slug}`), label: l.title }))],
-  },
+  { title: "Who it's for", links: CATEGORY_LANDINGS.map((l) => ({ href: `/${l.slug}`, label: l.slug.charAt(0).toUpperCase() + l.slug.slice(1) })) },
+  { title: "Browse", links: [{ href: "/opportunities", label: "All opportunities" }, ...KIND_LANDINGS.slice(0, 4).map((l) => ({ href: `/${l.slug}`, label: l.title }))] },
   {
     title: "Blesser",
     links: [
-      { href: withBase("/about"), label: "About" },
-      { href: registerUrl(), label: "Create account" },
-      { href: loginUrl(), label: "Sign in" },
-      { href: withBase("/privacy"), label: "Privacy" },
-      { href: withBase("/terms"), label: "Terms" },
+      { href: "/about", label: "About" },
+      { href: "/privacy", label: "Privacy" },
+      { href: "/terms", label: "Terms" },
     ],
   },
 ]
 ---
 
-<footer class="mt-20 bg-surface-sunk text-ink">
-  <div class="site-container grid gap-10 pt-14 pb-10 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
-    <div class="flex flex-col gap-3">
-      <a href={withBase("/")} class="flex items-center gap-1 no-underline" aria-label="Blesser home">
-        <Logo title="" className="size-8" />
-        <Wordmark />
-      </a>
-      <p class="m-0 max-w-[34ch] text-callout text-ink-secondary">
-        Opportunities, made visible. Grants, fellowships, scholarships and accelerators for Ghana.
-      </p>
-    </div>
+<footer class="mt-16 border-t border-separator md:mt-24">
+  <div class="site-container grid grid-cols-2 gap-x-6 gap-y-8 pt-10 pb-6 md:grid-cols-[1.6fr_1fr_1fr_1fr] md:pt-14">
+    <a href={withBase("/")} class="col-span-full flex min-h-control-md items-center gap-1 self-start justify-self-start rounded-sm no-underline md:col-span-1" aria-label="Blesser home">
+      <Logo title="" className="size-8" />
+      <Wordmark />
+    </a>
     {
       columns.map((col) => (
-        <nav aria-label={col.title}>
-          <h2 class="m-0 mb-2 text-callout font-semibold text-ink">{col.title}</h2>
-          <ul class="m-0 flex list-none flex-col gap-0.5 p-0 text-callout">
+        <nav aria-label={col.title} class={cn(col.title === "Browse" && "max-md:col-start-2 max-md:row-span-2 max-md:row-start-2")}>
+          <h2 class="m-0 mb-1 text-callout font-semibold text-ink">{col.title}</h2>
+          <ul class="m-0 list-none p-0 text-callout">
             {col.links.map((l) => (
               <li>
-                <a class="inline-block py-1.5 text-ink-secondary no-underline hover:text-ink hover:underline" href={l.href}>
+                <a class="inline-flex min-h-control-md min-w-control-md items-center text-ink-secondary no-underline hover:text-ink hover:underline" href={withBase(l.href)}>
                   {l.label}
                 </a>
               </li>
@@ -54,10 +42,32 @@ const columns = [
       ))
     }
   </div>
-  <div class="site-container">
-    <div class="flex flex-wrap justify-between gap-2 border-t border-separator py-6 text-footnote text-ink-tertiary">
-      <span>Always confirm details on the official page before you apply.</span>
-      <span>© {year} Blesser</span>
-    </div>
+  <div class="site-container flex items-center justify-between pb-6 text-footnote text-ink-secondary">
+    <span>© {year} Blesser</span>
+    <button type="button" hidden data-theme-switch class={cn(buttonVariants({ variant: "quiet", iconOnly: true }), "-mr-2.5")}>
+      <span class="contents dark:hidden"><MoonIcon /></span>
+      <span class="hidden dark:contents"><SunIcon /></span>
+    </button>
   </div>
 </footer>
+
+<script>
+  const root = document.documentElement
+  const button = document.querySelector<HTMLButtonElement>("[data-theme-switch]")!
+  const name = () => {
+    button.title = root.dataset.theme === "dark" ? "Use light theme" : "Use dark theme"
+    button.setAttribute("aria-label", button.title)
+  }
+  name()
+  button.hidden = false
+  new MutationObserver(name).observe(root, { attributeFilter: ["data-theme"] })
+  button.addEventListener("click", () => {
+    const next = root.dataset.theme === "dark" ? "light" : "dark"
+    try {
+      localStorage.setItem("blesser.theme", next)
+      dispatchEvent(new StorageEvent("storage"))
+    } catch {
+      root.dataset.theme = next
+    }
+  })
+</script>

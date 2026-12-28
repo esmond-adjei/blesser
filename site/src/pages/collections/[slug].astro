@@ -1,13 +1,13 @@
 ---
 import Base from "../../layouts/Base.astro"
-import CardGrid from "../../components/CardGrid.astro"
+import OpportunityList from "../../components/OpportunityList.astro"
 import NotFound from "../../components/NotFound.astro"
 import PageHeader from "../../components/PageHeader.astro"
 import ApiErrorSection from "../../components/ApiError.astro"
 import { LinkEmptyState } from "../../components/States"
 import { ApiError, api, settle, type PublicCollection } from "../../lib/api"
 import { STATIC_BUILD, withBase } from "../../lib/config"
-import { isClosed, plural } from "../../lib/format"
+import { isClosed } from "../../lib/format"
 
 export async function getStaticPaths() {
   const collections = await settle(api.collections())
@@ -30,26 +30,20 @@ const items = collection?.items.filter((o) => !isClosed(o)) ?? []
   noindex={!collection}
 >
   {missing && <NotFound title="We couldn't find that collection" />}
-  {!missing && !collection && <ApiErrorSection />}
+  {!missing && !collection && <ApiErrorSection heading="h1" />}
   {
     collection && (
       <>
-      <PageHeader title={collection.title} description={collection.intro || undefined} tone="sun">
-        <p slot="meta" class="m-0 mt-4 text-callout font-semibold text-sun-ink">{plural(items.length, "opportunity", "opportunities")} open</p>
-      </PageHeader>
-      <div class="site-container py-10">
-        <div>
+        <PageHeader title={collection.title} open={items.length}>
+          {collection.intro && <p class="m-0 mt-4 max-w-[56ch] text-lg leading-7 whitespace-pre-line text-ink-secondary">{collection.intro}</p>}
+        </PageHeader>
+        <div class="site-container pt-4">
           {items.length > 0 ? (
-            <CardGrid items={items} />
+            <OpportunityList items={items} />
           ) : (
-            <LinkEmptyState
-              title="Everything in this collection has closed"
-              description="Keep going, more are coming. See what's open now."
-              actions={[{ href: withBase("/opportunities"), label: "Browse opportunities" }]}
-            />
+            <LinkEmptyState className="py-12" title="Everything in this collection has closed" actions={[{ href: withBase("/opportunities"), label: "Browse opportunities" }]} />
           )}
         </div>
-      </div>
       </>
     )
   }

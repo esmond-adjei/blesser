@@ -1,14 +1,14 @@
 ---
 import Base from "../../layouts/Base.astro"
-import CardGrid from "../../components/CardGrid.astro"
+import OpportunityList from "../../components/OpportunityList.astro"
 import ClientListing from "../../components/ClientListing.astro"
 import Pagination from "../../components/Pagination.astro"
 import PageHeader from "../../components/PageHeader.astro"
 import ApiErrorSection from "../../components/ApiError.astro"
-import { Filters } from "../../components/Filters"
+import Filters from "../../components/Filters.astro"
 import { LinkEmptyState } from "../../components/States"
 import { ApiError, allOpportunities, api, settle } from "../../lib/api"
-import { STATIC_BUILD, withBase } from "../../lib/config"
+import { STATIC_BUILD } from "../../lib/config"
 import { categoryLabel, kindLabel, plural } from "../../lib/format"
 import { PAGE_SIZE, isFiltered, readFilters, toQuery } from "../../lib/listing"
 
@@ -35,58 +35,37 @@ const pageNote = filters.page > 1 ? `, page ${filters.page}` : ""
   path="/opportunities"
   noindex={filtered || filters.page > 1 || filters.sort === "new"}
 >
-  <PageHeader
-    title={heading}
-    description="Everything here is checked against the official page. Track any of them with a free account."
-  >
-    <div class="relative mt-8">
-      <Filters filters={filters} facets={facets instanceof ApiError ? null : facets} />
-      <script is:inline>
-        if (matchMedia("(max-width: 767px)").matches) document.querySelector("[data-fold]")?.removeAttribute("open")
-      </script>
-    </div>
+  <PageHeader title={heading}>
+    <Filters filters={filters} facets={facets instanceof ApiError ? null : facets} />
   </PageHeader>
 
-  <div class="site-container py-10">
-
-    {
-      failed ? (
-        <ApiErrorSection />
-      ) : result.items.length === 0 ? (
-        <LinkEmptyState
-          className="mt-8"
-          title={filtered ? "Nothing matches those filters" : "Nothing open right now"}
-          description={
-            filtered
-              ? "Try fewer filters or a different word."
-              : "New opportunities are added often, so check back soon."
-          }
-          actions={filtered ? [{ href: withBase("/opportunities"), label: "Clear filters" }] : []}
-        />
-      ) : (
-        <section aria-labelledby="results" class="mt-8">
-          <h2 id="results" class="m-0 mb-4 text-callout text-ink-secondary" aria-live="polite">
-            <span data-count>{plural(result.total, "opportunity", "opportunities")}</span>
-            <span data-page-note>{filters.page > 1 && `, page ${filters.page}`}</span>
-          </h2>
-          {STATIC_BUILD ? (
-            <ClientListing
-              items={result.items}
-              filters
-              empty={{
-                title: "Nothing matches those filters",
-                description: "Try fewer filters or a different word.",
-                actions: [{ href: withBase("/opportunities"), label: "Clear filters" }],
-              }}
-            />
-          ) : (
-            <>
-              <CardGrid items={result.items} />
-              <Pagination total={result.total} page={filters.page} pageSize={PAGE_SIZE} />
-            </>
-          )}
-        </section>
-      )
-    }
-  </div>
+  {
+    failed ? (
+      <ApiErrorSection />
+    ) : (
+      <section aria-labelledby="results" class="site-container pt-6">
+        {result.items.length === 0 ? (
+          <LinkEmptyState
+            className="py-12"
+            title={filtered ? "Nothing matches those filters" : "Nothing open right now"}
+          />
+        ) : (
+          <>
+            <h2 id="results" class="m-0 text-callout text-ink-secondary" aria-live="polite">
+              <span data-count>{plural(result.total, "opportunity", "opportunities")}</span>
+              <span data-page-note>{filters.page > 1 && `, page ${filters.page}`}</span>
+            </h2>
+            {STATIC_BUILD ? (
+              <ClientListing items={result.items} filters empty={{ title: "Nothing matches those filters" }} />
+            ) : (
+              <>
+                <OpportunityList items={result.items} />
+                <Pagination total={result.total} page={filters.page} pageSize={PAGE_SIZE} />
+              </>
+            )}
+          </>
+        )}
+      </section>
+    )
+  }
 </Base>

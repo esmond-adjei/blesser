@@ -5,14 +5,12 @@ type Action = { href: string; label: string; primary?: boolean }
 /** EmptyState with link actions; Astro markup can't be passed as a React prop, so the links are built here. */
 export function LinkEmptyState({
   title,
-  description,
   error,
   heading,
   actions = [],
   className,
 }: {
   title: string
-  description?: string
   error?: boolean
   heading?: "h1" | "h2"
   actions?: Action[]
@@ -21,7 +19,6 @@ export function LinkEmptyState({
   return (
     <EmptyState
       title={title}
-      description={description}
       error={error}
       heading={heading}
       className={className}

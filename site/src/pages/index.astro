@@ -1,26 +1,27 @@
 ---
-import { Chip, Countdown, buttonVariants, cn } from "@blesser/ui"
-import hero from "@blesser/ui/illustrations/site-hero.webp"
-import hero768 from "@blesser/ui/illustrations/site-hero-768.webp"
-import startups768 from "@blesser/ui/illustrations/site-startups-768.webp"
-import researchers768 from "@blesser/ui/illustrations/site-researchers-768.webp"
-import students768 from "@blesser/ui/illustrations/site-students-768.webp"
-import path from "@blesser/ui/illustrations/site-path.webp"
-import path768 from "@blesser/ui/illustrations/site-path-768.webp"
+import { buttonVariants } from "@blesser/ui"
 import community from "@blesser/ui/illustrations/site-community.webp"
 import community768 from "@blesser/ui/illustrations/site-community-768.webp"
-import scanning from "@blesser/ui/illustrations/spot-scanning.webp"
+import path from "@blesser/ui/illustrations/site-path.webp"
+import path768 from "@blesser/ui/illustrations/site-path-768.webp"
 import Base from "../layouts/Base.astro"
-import CardGrid from "../components/CardGrid.astro"
-import Panel from "../components/Panel.astro"
-import FeatureSplit from "../components/FeatureSplit.astro"
+import HomeSection from "../components/HomeSection.astro"
+import OpportunityList from "../components/OpportunityList.astro"
 import Illustration from "../components/Illustration.astro"
 import ApiErrorSection from "../components/ApiError.astro"
+import { CountSun } from "../components/CountSun"
+import { SearchField } from "../components/SearchField"
 import { ApiError, api, settle, type Announcement } from "../lib/api"
 import { STATIC_BUILD, registerUrl, siteUrl, withBase } from "../lib/config"
 import { isClosed } from "../lib/format"
-import { wholeRows } from "../lib/listing"
 import { organizationLd } from "../lib/seo"
+
+const SHOWN = 6
+const AUDIENCES = [
+  { slug: "startups", label: "Startups" },
+  { slug: "researchers", label: "Researchers" },
+  { slug: "students", label: "Students" },
+]
 
 const [siteData, collections, recent] = await Promise.all([
   settle(api.site()),
@@ -31,63 +32,32 @@ const failed = siteData instanceof ApiError
 if (failed && !STATIC_BUILD) Astro.response.status = 503
 
 const content = failed ? null : siteData.content
-const heroTitle = content?.hero_title || "Find your next opportunity"
+const heroTitle = content?.hero_title || "Find your next opportunity."
 const heroSubtitle =
   content?.hero_subtitle ||
-  "Grants, fellowships, scholarships and accelerators for startups, researchers and students in Ghana, checked against the official page."
+  "Looking for a grant, a scholarship or a place on an accelerator? Blesser brings them together for startups, researchers and students in Ghana."
 
 const today = new Date().toISOString().slice(0, 10)
 const isActive = (a: Announcement | null | undefined): a is Announcement =>
   !!a?.text && (!a.starts_on || a.starts_on <= today) && (!a.ends_on || a.ends_on >= today)
 const announcement = isActive(content?.announcement) ? content.announcement : null
 
-// Closing soon skips what Featured already shows.
-const openFeatured = failed ? [] : siteData.featured.filter((o) => !isClosed(o))
-const featured = openFeatured.slice(0, Math.max(wholeRows(openFeatured.length, 3), wholeRows(openFeatured.length, 4)))
-const featuredIds = new Set(featured.map((o) => o.id))
-const closingSoon = failed ? [] : siteData.closing_soon.filter((o) => !isClosed(o) && !featuredIds.has(o.id))
-const publicCollections = collections instanceof ApiError ? [] : collections.filter((c) => c.items.length > 0)
-const recentOrgs =
-  recent instanceof ApiError ? [] : [...new Set(recent.items.map((o) => o.organization.trim()).filter(Boolean))]
-        .filter((name) => name.length <= 48)
-        .slice(0, 5)
-
-const audiences = [
-  {
-    slug: "startups",
-    title: "Startups",
-    body: "Accelerators, pitch competitions and equity-free grants for founders building in Ghana.",
-    image: startups768,
-  },
-  {
-    slug: "researchers",
-    title: "Researchers",
-    body: "Research grants, calls for proposals and fellowships, with eligibility laid out up front.",
-    image: researchers768,
-  },
-  {
-    slug: "students",
-    title: "Students",
-    body: "Scholarships, internships and exchanges at home and abroad, with what to prepare.",
-    image: students768,
-  },
-]
-
-const steps = [
-  { title: "Track", body: "Save an opportunity and watch its deadline count down." },
-  { title: "Plan", body: "Turn requirements into a checklist: transcripts, references, a budget." },
-  { title: "Sync", body: "Send deadlines to your calendar and get reminded before they close." },
-]
+const closingSoon = failed ? [] : siteData.closing_soon.filter((o) => !isClosed(o)).slice(0, SHOWN)
+const closingIds = new Set(closingSoon.map((o) => o.id))
+// Featured first, then the newest, and never one that Closing soon already shows.
+const candidates = [...(failed ? [] : siteData.featured), ...(recent instanceof ApiError ? [] : recent.items)]
+const open = [...new Map(candidates.filter((o) => !isClosed(o) && !closingIds.has(o.id)).map((o) => [o.id, o])).values()].slice(0, SHOWN)
+const publicCollections = collections instanceof ApiError ? [] : collections.filter((c) => c.items.some((o) => !isClosed(o)))
 ---
 
-<Base path="/" jsonLd={organizationLd(siteUrl())} heroOnForest>
+<Base path="/" jsonLd={organizationLd(siteUrl())}>
   {
     announcement && (
       <div slot="banner" class="bg-sun-soft text-sun-ink">
-        <p class="site-container m-0 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 py-2.5 text-center text-callout">
+        <p class="site-container m-0 flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-callout">
           <span>{announcement.text}</span>
           {announcement.link && (
-            <a href={announcement.link} class="font-semibold text-sun-ink underline">
+            <a href={announcement.link} class="-my-2.5 inline-flex min-h-control-md items-center font-semibold text-sun-ink underline">
               Read more
             </a>
           )}
@@ -96,206 +66,81 @@ const steps = [
     )
   }
 
-  <section aria-labelledby="hero-title" class="bg-forest text-on-forest">
-    <div class="site-container pt-10 pb-10 md:pt-16">
-      <div class="grid items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
-        <div>
-          <h1 id="hero-title" class="m-0 type-title-1 text-on-forest md:type-hero">{heroTitle}</h1>
-          <p class="m-0 mt-5 max-w-[50ch] text-lg leading-7 text-on-forest/85">{heroSubtitle}</p>
-          <div class="mt-8 flex flex-wrap gap-3">
-            <a href={withBase("/opportunities")} class={buttonVariants({ variant: "primary", size: "lg" })}>Browse opportunities</a>
-            <a
-              href={registerUrl()}
-              class={cn(buttonVariants({ variant: "quiet", size: "lg" }), "border-on-forest/40 text-on-forest hover:bg-on-forest/10")}
-            >
-              Create account
-            </a>
-          </div>
-          <p class="m-0 mt-4 text-footnote text-on-forest/75">Free to browse. An account lets you track deadlines and plan each application.</p>
-        </div>
-        <Illustration full={hero} small={hero768} eager />
+  <section aria-labelledby="hero-title" class="overflow-hidden bg-panel">
+    <div class="site-container grid items-center gap-10 pt-8 pb-10 md:pt-12 md:pb-14 lg:grid-cols-2 lg:gap-14 lg:pb-16">
+      <div>
+        <h1 id="hero-title" class="m-0 type-hero break-words text-ink max-sm:text-[42px] max-sm:leading-[46px] xl:text-[68px] xl:leading-[70px]">{heroTitle}</h1>
+        <p class="m-0 mt-5 max-w-[46ch] text-lg leading-7 text-ink-secondary">{heroSubtitle}</p>
+        <form method="get" action={withBase("/opportunities")} role="search" class="mt-8">
+          <SearchField />
+        </form>
+        <nav aria-label="Who it's for" class="mt-4 flex flex-wrap gap-2">
+          {AUDIENCES.map((a) => <a href={withBase(`/${a.slug}`)} class={buttonVariants({ variant: "secondary" })}>{a.label}</a>)}
+        </nav>
       </div>
-
-      {
-        recentOrgs.length > 0 && (
-          <div class="mt-14 md:mt-20">
-            <div class="flex items-center gap-6">
-              <h2 class="m-0 shrink-0 text-callout font-medium text-on-forest/75">Recently added from</h2>
-              <span aria-hidden="true" class="h-px flex-1 bg-on-forest/25" />
-            </div>
-            <ul class="m-0 mt-5 flex list-none flex-wrap items-center gap-x-12 gap-y-3 p-0">
-              {recentOrgs.map((name, i) => (
-                <li class={cn("font-display text-base font-semibold tracking-[-0.01em] text-on-forest/85 md:text-lg", i >= 3 && "hidden sm:list-item")}>
-                  {name}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )
-      }
+      <Illustration full={community} small={community768} sizes="(min-width: 1024px) 580px, 100vw" eager class="rounded-lg" />
     </div>
   </section>
 
   {failed && <ApiErrorSection />}
 
-  <div class="pt-8 sm:pt-12">
-    {
-      featured.length > 0 && (
-        <Panel
-          id="featured"
-          title="Picked by our editors"
-          description="Not sure where to start? These are open now, and worth a look first."
-          link={{ href: withBase("/opportunities"), label: "See all opportunities" }}
-        >
-          <CardGrid items={featured} rows />
-        </Panel>
-      )
-    }
-
-    {
-      closingSoon.length > 0 && (
-        <Panel
-          id="closing-soon"
-          title="There's still time"
-          description="Deadlines in the next two weeks."
-          tone="sun"
-          link={{ href: withBase("/opportunities?closing_within=14"), label: "See everything closing soon" }}
-        >
-          <CardGrid items={closingSoon} rows />
-        </Panel>
-      )
-    }
-
-    <Panel
-      id="who"
-      title="Opportunities for every stage"
-      description="Whether you're founding, researching or studying, start with what fits you."
-      tone="forest"
-    >
-      <ul class="m-0 grid list-none gap-6 p-0 md:grid-cols-3">
-        {
-          audiences.map((a) => (
-            <li class="min-w-0">
-              <article class="group relative flex h-full flex-col rounded-lg bg-surface p-4 shadow-elevation-1 transition-[box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-elevation-2 motion-reduce:hover:translate-y-0">
-                <img
-                  src={a.image.src}
-                  width={a.image.width}
-                  height={a.image.height}
-                  alt=""
-                  loading="lazy"
-                  class="block h-auto w-full rounded-md"
-                />
-                <div class="flex flex-1 flex-col gap-2 px-1 pt-4">
-                  <h3 class="m-0 type-title-2 text-ink">
-                    <a href={withBase(`/${a.slug}`)} class="text-ink no-underline after:absolute after:inset-0 after:rounded-lg after:content-['']">
-                      {a.title}
-                    </a>
-                  </h3>
-                  <p class="m-0 text-ink-secondary">{a.body}</p>
-                  <span aria-hidden="true" class="mt-auto border-t border-separator pt-3 text-callout font-semibold text-link group-hover:underline">
-                    See opportunities
-                  </span>
-                </div>
-              </article>
-            </li>
-          ))
-        }
-      </ul>
-    </Panel>
-  </div>
-
-  <FeatureSplit id="how" title="From found to submitted, in one place" full={path} small={path768} tone="sun">
-    <Fragment slot="chips">
-      <span class="absolute top-4 left-4 rounded-full bg-surface p-1 shadow-elevation-2">
-        <Countdown daysLeft={12} date="2026-11-21" />
-      </span>
-    </Fragment>
-    <ol class="m-0 grid list-none gap-4 p-0 text-base leading-6">
-      {
-        steps.map((s, i) => (
-          <li class="flex gap-4">
-            <span
-              aria-hidden="true"
-              class={cn(
-                "grid size-8 shrink-0 place-items-center rounded-full font-display text-base font-bold tabular-nums",
-                i === 0 ? "bg-sun text-on-sun" : "bg-forest-soft text-link",
-              )}
-            >
-              {i + 1}
-            </span>
-            <span>
-              <span class="font-semibold text-ink">{s.title}.</span> {s.body}
-            </span>
-          </li>
-        ))
-      }
-    </ol>
-  </FeatureSplit>
-
-  <FeatureSplit id="members" title="Members see new finds first" full={scanning} small={scanning} tone="forest" reverse>
-    <Fragment slot="chips">
-      <span class="absolute top-4 right-4 flex items-center gap-2 rounded-full bg-surface py-1.5 pr-3 pl-1.5 shadow-elevation-2">
-        <Chip tone="sun">New</Chip>
-        <span class="text-callout font-semibold text-ink">Found 2 days ago</span>
-      </span>
-    </Fragment>
-    <p class="m-0">
-      Want to hear about opportunities early? Members see new finds before they reach this site, and can follow each application from saved to
-      submitted.
-    </p>
-  </FeatureSplit>
-
   {
-    publicCollections.length > 0 && (
-      <Panel
-        id="collections"
-        title="Lists our editors keep up to date"
-        description="Hand-picked sets of opportunities around a theme or a deadline."
-      >
-        <ul class="m-0 grid list-none grid-cols-1 gap-6 p-0 md:grid-cols-2 lg:grid-cols-3">
-          {publicCollections.map((c, i) => (
-            <li class="min-w-0">
-              <article class="group relative flex h-full flex-col rounded-lg bg-surface p-4 shadow-elevation-1 transition-[box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-elevation-2 motion-reduce:hover:translate-y-0">
-                <div
-                  class={cn(
-                    "flex h-28 items-end rounded-md p-4",
-                    ["bg-sun-soft text-sun-ink", "bg-forest-soft text-link", "bg-surface-sunk text-forest"][i % 3],
-                  )}
-                >
-                  <span class="type-numeral">{c.items.length}</span>
-                  <span class="ml-2 pb-1 text-callout font-semibold">open</span>
-                </div>
-                <div class="flex flex-1 flex-col gap-2 px-1 pt-4">
-                  <h3 class="m-0 text-title-3 text-ink">
-                    <a href={withBase(`/collections/${c.slug}`)} class="text-ink no-underline after:absolute after:inset-0 after:content-['']">
-                      {c.title}
-                    </a>
-                  </h3>
-                  {c.intro && <p class="m-0 line-clamp-3 text-callout text-ink-secondary">{c.intro}</p>}
-                </div>
-              </article>
-            </li>
-          ))}
-        </ul>
-      </Panel>
+    open.length > 0 && (
+      <HomeSection id="open" title="See what's open." link={{ href: withBase("/opportunities"), label: "All opportunities" }}>
+        <OpportunityList items={open} />
+      </HomeSection>
     )
   }
 
-  <section aria-labelledby="join" class="site-container pt-16 md:pt-20">
-    <div class="grid items-center gap-10 md:grid-cols-2 lg:gap-16">
+  {
+    closingSoon.length > 0 && (
+      <HomeSection id="closing-soon" title="There's still time." link={{ href: withBase("/opportunities?closing_within=14"), label: "All closing soon" }}>
+        <OpportunityList items={closingSoon} />
+      </HomeSection>
+    )
+  }
+
+  {
+    publicCollections.length > 0 && (
+      <HomeSection id="collections" title="Start from a list.">
+        <ul class="m-0 list-none divide-y divide-separator p-0">
+          {publicCollections.map((c) => (
+            <li class="relative -mx-4 flex items-center gap-4 px-4 py-5 transition-colors duration-160 hover:bg-highlight sm:gap-5">
+              <CountSun count={c.items.filter((o) => !isClosed(o)).length} word="open" />
+              <div class="min-w-0">
+                <h3 class="m-0 text-[18px] leading-6 font-semibold text-ink">
+                  <a href={withBase(`/collections/${c.slug}`)} class="text-ink no-underline after:absolute after:inset-0">{c.title}</a>
+                </h3>
+                {c.intro && <p class="m-0 mt-1 line-clamp-2 text-callout text-ink-secondary">{c.intro}</p>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </HomeSection>
+    )
+  }
+
+  <section aria-labelledby="track" class="site-container pt-16 md:pt-24">
+    <div class="grid items-center gap-8 md:grid-cols-2 lg:gap-16">
+      <Illustration full={path} small={path768} sizes="(min-width: 768px) 560px, 100vw" class="rounded-lg" />
       <div>
-        <h2 id="join" class="m-0 type-title-1 text-ink md:type-hero">Ready to start tracking?</h2>
-        <p class="m-0 mt-4 max-w-[44ch] text-lg leading-7 text-ink-secondary">
-          Track opportunities, plan what each application needs and get reminded before anything closes.
+        <h2 id="track" class="m-0 type-title-1 text-ink">See it through.</h2>
+        <p class="m-0 mt-4 max-w-[46ch] text-lg leading-7 text-ink-secondary">
+          Found one worth applying for? Keep its deadline, checklist and notes together on Blesser, and get a reminder before it closes.
         </p>
-        <div class="mt-8 flex flex-wrap items-center gap-4">
-          <a href={registerUrl()} class={buttonVariants({ variant: "primary", size: "lg" })}>Create account</a>
-          <span class="text-callout text-ink-secondary">It's free</span>
-        </div>
       </div>
-      <div class="relative">
-        <Illustration full={community} small={community768} />
+    </div>
+  </section>
+
+  <section aria-labelledby="join" class="site-container pt-16 md:pt-24">
+    <div class="flex flex-col items-start gap-6 rounded-xl bg-forest-soft px-6 py-10 md:flex-row md:items-center md:justify-between md:gap-12 md:px-12 md:py-14">
+      <div>
+        <h2 id="join" class="m-0 type-title-1 text-ink">Ready to find yours?</h2>
+        <p class="m-0 mt-3 max-w-[48ch] text-lg leading-7 text-ink-secondary">
+          Your account is free, and it shows you opportunities that aren't on this site.
+        </p>
       </div>
+      <a href={registerUrl()} class={buttonVariants({ variant: "primary", size: "lg" })}>Create account</a>
     </div>
   </section>
 </Base>

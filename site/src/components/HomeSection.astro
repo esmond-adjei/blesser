@@ -1,0 +1,24 @@
+---
+interface Props {
+  id: string
+  title: string
+  link?: { href: string; label: string }
+}
+const { id, title, link } = Astro.props
+---
+
+<section aria-labelledby={id} class="site-container grid gap-x-12 gap-y-3 pt-14 md:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+  <div class="flex flex-wrap items-baseline justify-between gap-x-6 lg:flex-col lg:justify-start lg:gap-y-2">
+    <h2 id={id} class="m-0 type-title-1 text-ink max-sm:text-[30px] max-sm:leading-9">{title}</h2>
+    {
+      link && (
+        <a href={link.href} class="inline-flex min-h-control-md items-center font-semibold text-link hover:underline">
+          {link.label}
+        </a>
+      )
+    }
+  </div>
+  <div class="min-w-0 lg:-mt-3">
+    <slot />
+  </div>
+</section>

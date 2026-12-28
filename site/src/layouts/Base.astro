@@ -15,7 +15,6 @@ interface Props {
   type?: "website" | "article"
   jsonLd?: object | object[]
   noindex?: boolean
-  heroOnForest?: boolean
 }
 
 const {
@@ -26,7 +25,6 @@ const {
   type = "website",
   jsonLd,
   noindex = false,
-  heroOnForest = false,
 } = Astro.props
 
 const site = siteUrl()
@@ -47,8 +45,27 @@ const ldJson = (o: object) => JSON.stringify(o).replace(/</g, "\\u003c")
     <meta name="description" content={description} />
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <link rel="icon" type="image/svg+xml" href={withBase("/favicon.svg")} />
-    <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="light dark" />
+    {/* The panel colour, which browsers can't read from a token here. */}
+    <meta name="theme-color" content="#f5f6f3" />
+    {/* Runs before first paint, so a dark page never flashes white. */}
+    <script is:inline>
+      {
+        const dark = matchMedia("(prefers-color-scheme: dark)")
+        const apply = () => {
+          let saved = null
+          try {
+            saved = localStorage.getItem("blesser.theme")
+          } catch {}
+          const theme = saved === "light" || saved === "dark" ? saved : dark.matches ? "dark" : "light"
+          document.documentElement.dataset.theme = theme
+          document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#202120" : "#f5f6f3"
+        }
+        apply()
+        dark.addEventListener("change", apply)
+        addEventListener("storage", apply)
+      }
+    </script>
     <meta property="og:site_name" content="Blesser" />
     <meta property="og:type" content={type} />
     <meta property="og:title" content={title ?? "Blesser"} />
@@ -75,7 +92,7 @@ const ldJson = (o: object) => JSON.stringify(o).replace(/</g, "\\u003c")
       Skip to content
     </a>
     <slot name="banner" />
-    <Header onForest={heroOnForest} />
+    <Header />
     <main id="main" tabindex="-1" class="flex-1 outline-none">
       <slot />
     </main>

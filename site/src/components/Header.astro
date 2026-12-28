@@ -12,19 +12,15 @@ const NAV = [
   { href: "/about", label: "About" },
 ].map((item) => ({ ...item, href: withBase(item.href) }))
 
-interface Props {
-  onForest?: boolean
-}
-const { onForest = false } = Astro.props
 const path = Astro.url.pathname
-const current = (href: string) => path === href || path.startsWith(`${href}/`)
+const current = (href: string) => (path === href || path.startsWith(`${href}/`) ? "page" : undefined)
 ---
 
-<header class={onForest ? "bg-forest text-on-forest" : "border-b border-separator bg-canvas"}>
-  <div class="site-container flex h-16 items-center gap-6">
-    <a href={withBase("/")} class={cn("flex items-center gap-1 rounded-full no-underline", onForest && "[--logo-ink:#ffffff]")} aria-label="Blesser home">
-      <Logo title="" className="size-8" motion="sunrise" />
-      <Wordmark motion="sunrise" />
+<header class="bg-panel">
+  <div class="site-container flex h-16 items-center gap-6 lg:h-20">
+    <a href={withBase("/")} class="flex min-h-control-md items-center gap-1 rounded-sm no-underline" aria-label="Blesser home">
+      <Logo title="" className="size-9" motion="sunrise" />
+      <Wordmark motion="sunrise" className="text-[28px]" />
     </a>
     <nav aria-label="Main" class="hidden flex-1 lg:block">
       <ul class="m-0 flex list-none items-center gap-1 p-0">
@@ -33,15 +29,8 @@ const current = (href: string) => path === href || path.startsWith(`${href}/`)
             <li>
               <a
                 href={item.href}
-                aria-current={current(item.href) ? "page" : undefined}
-                class={cn(
-                  "relative inline-flex h-control-md items-center rounded-full px-3 text-callout no-underline transition-colors duration-160",
-                  onForest
-                    ? "text-on-forest/80 hover:bg-on-forest/10 hover:text-on-forest"
-                    : "text-ink-secondary hover:bg-highlight hover:text-ink",
-                  current(item.href) &&
-                    cn(onForest ? "text-on-forest" : "text-ink", "after:absolute after:inset-x-3 after:bottom-1 after:h-0.5 after:rounded-full after:bg-sun"),
-                )}
+                aria-current={current(item.href)}
+                class="inline-flex h-control-md items-center rounded-full px-3 text-callout text-ink-secondary no-underline transition-colors duration-160 hover:bg-surface-sunk hover:text-ink aria-[current=page]:bg-forest-soft aria-[current=page]:text-link"
               >
                 {item.label}
               </a>
@@ -51,42 +40,25 @@ const current = (href: string) => path === href || path.startsWith(`${href}/`)
       </ul>
     </nav>
     <div class="ml-auto flex items-center gap-2">
-      <a
-        href={loginUrl()}
-        class={cn(buttonVariants({ variant: "quiet", size: "md" }), "hidden sm:inline-flex", onForest && "text-on-forest hover:bg-on-forest/10")}
-      >
-        Sign in
-      </a>
-      <a
-        href={registerUrl()}
-        class={cn(buttonVariants({ variant: onForest ? "secondary" : "brand", size: "md" }), "hidden sm:inline-flex", onForest && "border-transparent")}
-      >
-        Create account
-      </a>
-      <details class="group relative lg:hidden">
+      <a href={loginUrl()} class={cn(buttonVariants({ variant: "quiet" }), "hidden hover:bg-surface-sunk sm:inline-flex")}>Sign in</a>
+      <a href={registerUrl()} class={cn(buttonVariants({ variant: "secondary" }), "hidden bg-transparent hover:bg-surface-sunk sm:inline-flex")}>Create account</a>
+      <details data-menu class="relative lg:hidden">
         <summary
-          class={cn(
-            buttonVariants({ variant: "quiet", size: "md", iconOnly: true }),
-            "list-none [&::-webkit-details-marker]:hidden",
-            onForest && "text-on-forest hover:bg-on-forest/10",
-          )}
+          class={cn(buttonVariants({ variant: "quiet", iconOnly: true }), "list-none hover:bg-surface-sunk [&::-webkit-details-marker]:hidden [&_svg]:size-6")}
           aria-label="Menu"
           title="Menu"
         >
           <MenuIcon />
         </summary>
-        <nav
-          aria-label="Main"
-          class="absolute right-0 z-40 mt-2 w-64 rounded-lg border border-separator bg-surface-raised p-2 text-ink shadow-elevation-3"
-        >
+        <nav aria-label="Main" class="absolute right-0 z-40 mt-2 w-64 rounded-md bg-surface-raised p-2 shadow-elevation-3">
           <ul class="m-0 list-none p-0">
             {
               NAV.map((item) => (
                 <li>
                   <a
                     href={item.href}
-                    aria-current={current(item.href) ? "page" : undefined}
-                    class="flex h-control-md items-center rounded-sm px-3 text-ink no-underline hover:bg-highlight aria-[current=page]:font-semibold"
+                    aria-current={current(item.href)}
+                    class="flex min-h-11 items-center rounded-sm px-3 text-ink no-underline hover:bg-highlight aria-[current=page]:bg-forest-soft aria-[current=page]:text-link"
                   >
                     {item.label}
                   </a>
@@ -94,8 +66,8 @@ const current = (href: string) => path === href || path.startsWith(`${href}/`)
               ))
             }
           </ul>
-          <div class="mt-2 flex flex-col gap-2 border-t border-separator pt-3 sm:hidden">
-            <a href={registerUrl()} class={buttonVariants({ variant: "brand", size: "lg" })}>Create account</a>
+          <div class="mt-2 flex flex-col gap-2 border-t border-separator p-1 pt-3 sm:hidden">
+            <a href={registerUrl()} class={buttonVariants({ variant: "primary", size: "lg" })}>Create account</a>
             <a href={loginUrl()} class={buttonVariants({ variant: "secondary", size: "lg" })}>Sign in</a>
           </div>
         </nav>
@@ -103,3 +75,23 @@ const current = (href: string) => path === href || path.startsWith(`${href}/`)
     </div>
   </div>
 </header>
+
+<script>
+  const menus = () => document.querySelectorAll<HTMLDetailsElement>("details[data-menu][open]")
+
+  document.addEventListener("click", (e) => {
+    for (const menu of menus()) if (!menu.contains(e.target as Node)) menu.open = false
+  })
+  document.addEventListener("focusin", (e) => {
+    const target = e.target as Node
+    // Pressing a label focuses <main>, which holds the menu, before its click arrives.
+    for (const menu of menus()) if (!menu.contains(target) && !target.contains(menu)) menu.open = false
+  })
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return
+    for (const menu of menus()) {
+      menu.open = false
+      menu.querySelector("summary")!.focus()
+    }
+  })
+</script>

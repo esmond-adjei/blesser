@@ -1,0 +1,34 @@
+---
+import { SiteRow } from "./SiteRow"
+import type { PublicOpportunity } from "../lib/api"
+import { PAGE_SIZE } from "../lib/listing"
+
+interface Props {
+  items: PublicOpportunity[]
+  /** Render every item with the data ClientListing filters and pages on. */
+  listing?: boolean
+  /** Off where the page is already filtered to one kind. */
+  showKind?: boolean
+}
+const { items, listing = false, showKind = true } = Astro.props
+---
+
+<ul class="@container m-0 list-none divide-y divide-separator p-0">
+  {
+    items.map((opp, i) => (
+      <li
+        {...(listing && {
+          hidden: i >= PAGE_SIZE,
+          "data-opp": "",
+          "data-category": opp.category,
+          "data-kind": opp.kind,
+          "data-deadline": opp.rolling ? "" : (opp.deadline_date ?? ""),
+          "data-published": opp.published_at ?? "",
+          "data-text": [opp.title, opp.organization, opp.summary, opp.benefits, ...opp.tags].join(" ").toLowerCase(),
+        })}
+      >
+        <SiteRow opp={opp} showKind={showKind} />
+      </li>
+    ))
+  }
+</ul>

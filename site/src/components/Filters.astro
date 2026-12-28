@@ -1,0 +1,104 @@
+---
+import { buttonVariants, cn } from "@blesser/ui"
+import type { Facets } from "../lib/api"
+import { CATEGORY_LABELS, CLOSING_WITHIN, KIND_LABELS } from "../lib/format"
+import { isFiltered, type Filters as FilterState } from "../lib/listing"
+import { withBase } from "../lib/config"
+import { CheckIcon, ChevronDownIcon } from "./icons"
+import { SearchField } from "./SearchField"
+
+interface Props {
+  filters: FilterState
+  facets: Facets | null
+}
+const { filters, facets } = Astro.props
+const kinds = Object.keys(KIND_LABELS).filter((k) => k === filters.kind || !facets || facets.kinds.some((f) => f.key === k && f.count > 0))
+const audiences = [["", "All"], ...Object.entries(CATEGORY_LABELS)]
+const menus = [
+  { name: "kind", label: "Kind", value: filters.kind, options: [["", "Any kind"], ...kinds.map((k) => [k, KIND_LABELS[k]!])] },
+  { name: "closing_within", label: "Closing", value: filters.closing_within, options: [["", "Any deadline"], ...CLOSING_WITHIN.map((d) => [String(d), `Within ${d} days`])] },
+  { name: "sort", label: "Order", value: filters.sort, options: [["deadline", "Closing soonest"], ["new", "Newest"]] },
+]
+const filtered = isFiltered(filters) || filters.sort === "new"
+---
+
+{/* A plain GET form, so filtering works with JavaScript off. */}
+<form method="get" action={withBase("/opportunities")} role="search" autocomplete="off" class="mt-6 flex flex-col gap-4">
+  <SearchField defaultValue={filters.q} />
+  <div class="relative flex flex-wrap items-center gap-2">
+    <fieldset class="m-0 flex min-w-0 max-w-full rounded-full border-0 bg-surface-sunk p-0 max-sm:w-full">
+      <legend class="sr-only">For</legend>
+      {
+        audiences.map(([value, label]) => (
+          <label class="flex h-control-md min-w-control-md cursor-pointer items-center p-1 max-sm:flex-auto">
+            <input type="radio" name="category" value={value} checked={value === filters.category} class="peer sr-only" />
+            <span class="flex h-full w-full items-center justify-center rounded-full px-3 text-callout text-ink-secondary transition-colors duration-160 peer-checked:bg-surface peer-checked:font-medium peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-focus hover:text-ink dark:peer-checked:bg-surface-raised max-[359px]:px-1.5 max-[359px]:text-footnote">
+              {label}
+            </span>
+          </label>
+        ))
+      }
+    </fieldset>
+    {
+      menus.map((m) => (
+        <details data-menu data-filter class="group sm:relative">
+          <summary class="flex h-control-md cursor-pointer list-none items-center gap-1.5 rounded-full border border-input-border bg-surface pr-3 pl-4 text-callout text-ink select-none hover:border-input-border-hover data-on:border-transparent data-on:bg-forest-soft data-on:text-link [&::-webkit-details-marker]:hidden [&_svg]:size-4" data-on={m.value && m.value !== "deadline" ? "" : undefined}>
+            <span class="sr-only">{m.label}:</span>
+            <span data-value>{m.options.find(([v]) => v === m.value)?.[1]}</span>
+            <span class="contents text-ink-secondary"><ChevronDownIcon /></span>
+          </summary>
+          <fieldset class="nice-scroll absolute inset-x-0 z-30 m-0 mt-2 max-h-80 overflow-y-auto rounded-md border-0 bg-surface-raised p-1.5 shadow-elevation-3 sm:right-auto sm:min-w-56">
+            <legend class="sr-only">{m.label}</legend>
+            {m.options.map(([value, label]) => (
+              <label class="flex min-h-control-md cursor-pointer items-center justify-between gap-4 rounded-sm px-3 text-callout whitespace-nowrap text-ink hover:bg-highlight has-focus-visible:bg-highlight has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-focus">
+                <input type="radio" name={m.name} value={value} checked={value === m.value} class="peer sr-only" />
+                <span>{label}</span>
+                <span class="invisible text-link peer-checked:visible [&_svg]:size-4"><CheckIcon /></span>
+              </label>
+            ))}
+          </fieldset>
+        </details>
+      ))
+    }
+    <a href={withBase("/opportunities")} data-clear hidden={!filtered} class={cn(buttonVariants({ variant: "quiet" }), "hover:bg-surface-sunk [[hidden]]:hidden")}>Clear filters</a>
+  </div>
+</form>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>("form[role=search]")!
+
+  const sync = () => {
+    for (const menu of form.querySelectorAll<HTMLElement>("[data-filter]")) {
+      const checked = menu.querySelector<HTMLInputElement>("input:checked")!
+      menu.querySelector("[data-value]")!.textContent = checked.closest("label")!.textContent!.trim()
+      menu.querySelector("summary")!.toggleAttribute("data-on", !!checked.value && checked.value !== "deadline")
+    }
+  }
+  sync()
+  form.addEventListener("filters", sync)
+
+  // Arrow keys change a radio at every press, so by keyboard only Enter or leaving the group applies it.
+  let changed = false
+  let keyboard = false
+  addEventListener("keydown", () => (keyboard = true), true)
+  addEventListener("pointerdown", () => (keyboard = false), true)
+  const apply = () => {
+    if (!changed) return
+    changed = false
+    form.requestSubmit()
+  }
+  form.addEventListener("change", (e) => {
+    if (!(e.target instanceof HTMLInputElement) || e.target.type !== "radio") return
+    changed = true
+    sync()
+    if (!keyboard) apply()
+  })
+  form.addEventListener("focusout", (e) => {
+    const group = (e.target as HTMLElement).closest("fieldset")
+    if (group && !group.contains(e.relatedTarget as Node | null)) apply()
+  })
+
+  form.addEventListener("formdata", ({ formData }) => {
+    for (const [name, value] of [...formData]) if (!value || (name === "sort" && value === "deadline")) formData.delete(name)
+  })
+</script>
