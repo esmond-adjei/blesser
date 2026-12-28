@@ -47,6 +47,7 @@ const chevron = (color) =>
 const theme = [
   header,
   '@source "./components";',
+  '@source "./controls";',
   "",
   '@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));',
   "",
