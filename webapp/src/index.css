@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@blesser/ui/fonts.css";
 @import "@blesser/ui/tokens.css" layer(base);
+@import "@blesser/ui/calm.css" layer(base);
 @import "@blesser/ui/theme.css";
 @import "@blesser/ui/motion.css";
 
@@ -10,8 +11,8 @@
   --color-foreground: var(--ink);
   --color-card: var(--surface);
   --color-popover: var(--surface-raised);
-  --color-primary: var(--sun);
-  --color-primary-foreground: var(--on-sun);
+  --color-primary: var(--action);
+  --color-primary-foreground: var(--on-action);
   --color-secondary: var(--forest-soft);
   --color-secondary-foreground: var(--link);
   --color-muted: var(--surface-sunk);
@@ -21,7 +22,7 @@
   --color-border: var(--separator);
   --color-input: var(--control-border);
   --color-ring: var(--focus);
-  --color-sidebar: var(--canvas);
+  --color-sidebar: var(--rail);
   --color-sidebar-border: var(--separator);
   --color-sidebar-foreground: var(--ink);
   --color-sidebar-accent: var(--highlight);
@@ -31,6 +32,21 @@
   --color-sidebar-ring: var(--focus);
   --color-accent-foreground: var(--ink);
   --color-popover-foreground: var(--ink);
+}
+
+:root {
+  --rail: var(--panel);
+  --rail-hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --on-rail: var(--link);
+  --on-rail-quiet: color-mix(in srgb, var(--link) 82%, var(--ink-secondary));
+  --rail-active: var(--forest-soft);
+}
+
+@theme inline {
+  --color-rail-hover: var(--rail-hover);
+  --color-on-rail: var(--on-rail);
+  --color-on-rail-quiet: var(--on-rail-quiet);
+  --color-rail-active: var(--rail-active);
 }
 
 @layer base {
@@ -114,6 +130,15 @@
   }
 }
 
+/* iOS zooms the page into any focused field under 16px. Unlayered, so it wins over text-* utilities. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
 .nice-scroll::-webkit-scrollbar {
   width: 6px;
   height: 8px;
@@ -126,6 +151,43 @@
   background: transparent;
 }
 
+.bl-scroll-fade {
+  --fade-start: 0px;
+  --fade-end: 0px;
+}
+.bl-scroll-fade[data-more-start] {
+  --fade-start: 28px;
+}
+.bl-scroll-fade[data-more-end] {
+  --fade-end: 28px;
+}
+.bl-scroll-fade:is([data-more-start], [data-more-end]) {
+  mask-image: linear-gradient(to right, transparent, black var(--fade-start), black calc(100% - var(--fade-end)), transparent);
+}
+
+.fade-y {
+  --fade-start: 0px;
+  --fade-end: 0px;
+}
+.fade-y[data-more-start] {
+  --fade-start: 24px;
+}
+.fade-y[data-more-end] {
+  --fade-end: 24px;
+}
+.fade-y:is([data-more-start], [data-more-end]) {
+  mask-image: linear-gradient(to bottom, transparent, black var(--fade-start), black calc(100% - var(--fade-end)), transparent);
+}
+
+@media (pointer: coarse) {
+  .nice-scroll {
+    scrollbar-width: none;
+  }
+  .nice-scroll::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 .scroll-on-hover {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
@@ -135,7 +197,7 @@
 }
 
 .shimmer-text {
-  background: linear-gradient(90deg, var(--ink-tertiary) 0%, var(--ink-tertiary) 42%, var(--sun) 50%, var(--ink-tertiary) 58%, var(--ink-tertiary) 100%);
+  background: linear-gradient(90deg, var(--ink-tertiary) 0%, var(--ink-tertiary) 42%, var(--ink) 50%, var(--ink-tertiary) 58%, var(--ink-tertiary) 100%);
   background-size: 200% 100%;
   background-clip: text;
   -webkit-background-clip: text;
@@ -198,3 +260,26 @@
 [data-sonner-toast].toast-success [data-icon] { color: var(--positive); }
 [data-sonner-toast].toast-error [data-icon] { color: var(--critical); }
 [data-sonner-toast].toast-warning [data-icon] { color: var(--caution); }
+
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  cursor: pointer;
+  background: var(--ink-secondary);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+input[type="number"] {
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+:is(input, textarea):autofill {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  box-shadow: inset 0 0 0 100px var(--surface);
+}

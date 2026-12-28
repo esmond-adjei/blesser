@@ -1,0 +1,67 @@
+/* The member app's quieter palette, loaded after tokens.css. */
+
+:root,
+[data-theme="light"] {
+  --separator: #e4e7e1;
+  --surface-sunk: #eef0ec;
+  --highlight: #f1f3ef;
+  --control-border: #7d8780;
+  --input-border: #dadfd8;
+  --sun: #e9b949;
+  --sun-hover: #dfad37;
+  --sun-soft: #f6e7bd;
+  --sun-ink: #5c4708;
+  --forest: #24483c;
+  --forest-hover: #1a372d;
+  --forest-soft: #dfe9e3;
+  --link: #28634c;
+  --bloom: #e8836b;
+  --bloom-soft: #f3d9d1;
+  --bloom-ink: #7c3626;
+  --positive: #2c6147;
+  --positive-soft: #dfe9e3;
+  --caution: #5c4708;
+  --caution-soft: #f6e7bd;
+  --critical: #a83a45;
+  --critical-soft: #f5e1e1;
+  --info: #3c4640;
+  --info-soft: #eef0ec;
+  --focus: #2f6552;
+  --focus-soft: rgba(47, 101, 82, 0.16);
+  --action: var(--forest);
+  --action-hover: var(--forest-hover);
+  --on-action: var(--on-forest);
+}
+
+.dark,
+[data-theme="dark"] {
+  --separator: #313331;
+  --surface-sunk: #141514;
+  --highlight: #2d2f2d;
+  --input-border: #393d3a;
+  --control-border: #6a736d;
+  --sun: #e3b954;
+  --sun-hover: #ecc66a;
+  --sun-soft: #4b4024;
+  --sun-ink: #ecd597;
+  --forest: #437660;
+  --forest-hover: #4a7f69;
+  --forest-soft: #27342d;
+  --link: #a5cdb9;
+  --bloom: #f58a70;
+  --bloom-soft: #55342c;
+  --bloom-ink: #f1bdb1;
+  --positive: #a5cdb9;
+  --positive-soft: #27342d;
+  --caution: #ecd597;
+  --caution-soft: #4b4024;
+  --critical: #ee9aa3;
+  --critical-soft: #42262a;
+  --info: #c9d1cc;
+  --info-soft: #313432;
+  --focus: #a5cdb9;
+  --focus-soft: rgba(165, 205, 185, 0.22);
+  --action: var(--forest);
+  --action-hover: var(--forest-hover);
+  --on-action: var(--on-forest);
+}

@@ -14,8 +14,6 @@ import type {
   TeamMember,
 } from "./kitTypes"
 
-export const KIT_PITCH = "Fill this once. The Blesser extension uses it to fill application forms for you."
-
 export const DOCUMENT_KINDS: { value: DocumentKind; label: string }[] = [
   { value: "cv", label: "CV" },
   { value: "cover_letter", label: "Cover letter" },
@@ -177,46 +175,82 @@ export function completenessLabel(value: number): string {
 const listPhrase = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`
 
-/** The first few empty fields worth filling, as one short sentence; null when nothing obvious is missing. */
-export function nextSteps(gaps: string[], max = 3): string | null {
-  if (!gaps.length) return null
-  const shown = gaps.slice(0, max)
-  const more = gaps.length - shown.length
-  return `Add ${listPhrase(more ? [...shown, `${more} more`] : shown)}.`
+/** "Needs phone, city and 2 more"; empty when nothing is missing. */
+export function needsLabel(needs: string[], max = 2): string {
+  if (!needs.length) return ""
+  const shown = needs.length > max + 1 ? [...needs.slice(0, max), `${needs.length - max} more`] : needs
+  return `Needs ${listPhrase(shown)}`
 }
 
-export function profileGaps(p: ProfileInput): string[] {
-  const checks: [boolean, string][] = [
-    [!!(p.given_name.trim() && p.family_name.trim()), "your name"],
-    [!!p.phone.trim(), "a phone number"],
-    [!!p.country_of_residence.trim(), "where you live"],
-    [!!p.nationality.trim(), "your nationality"],
-    [!!p.headline.trim(), "a headline"],
-    [!!p.short_bio.trim(), "a short bio"],
-    [p.education.some((e) => !blank(e)), "your education"],
-    [p.experience.some((e) => !blank(e)), "your experience"],
-    [p.skills.length > 0, "skills"],
-    [p.languages.length > 0, "languages"],
-    [!!p.linkedin_url.trim(), "LinkedIn"],
-    [p.references.some((r) => !blank(r)), "a reference"],
-  ]
-  return checks.filter(([ok]) => !ok).map(([, label]) => label)
+/** "2016 to 2020", "2022 to present". */
+export function yearSpan(start: string | null, end: string | null, current = false): string {
+  const years = [(start ?? "").slice(0, 4), current ? "present" : (end ?? "").slice(0, 4)].filter(Boolean)
+  return [...new Set(years)].join(" to ")
 }
 
-export function projectGaps(p: ProjectInput): string[] {
-  const checks: [boolean, string][] = [
-    [!!p.tagline.trim(), "a tagline"],
-    [!!p.problem.trim(), "the problem"],
-    [!!p.solution.trim(), "the solution"],
-    [!!p.target_customers.trim(), "target customers"],
-    [!!p.business_model.trim(), "the business model"],
-    [!!p.traction.trim(), "traction"],
-    [p.team.some((m) => !blank(m)), "the team"],
-    [!!p.amount_sought.trim(), "the amount you're seeking"],
-    [!!p.country.trim(), "the country"],
-    [p.document_ids.length > 0, "documents"],
+/** What a section still needs, and a glimpse of what it holds. */
+export type SectionState = { needs: string[]; summary: string }
+
+const missing = (checks: [unknown, string][]) => checks.filter(([v]) => !(typeof v === "string" ? v.trim() : v)).map(([, label]) => label)
+const joined = (...parts: (string | null | undefined)[]) => parts.map((p) => (p ?? "").trim()).filter(Boolean).join(", ")
+const filled = <T extends object>(list: T[]) => list.filter((row) => !blank(row))
+const firstOf = (names: string[]) => (names.length > 1 ? `${names[0]} and ${names.length - 1} more` : (names[0] ?? ""))
+
+export type ProfileSection = "contact" | "personal" | "bio" | "education" | "experience" | "skills" | "links" | "awards" | "references" | "private"
+
+export function profileState(p: ProfileInput): Record<ProfileSection, SectionState> {
+  const education = filled(p.education)
+  const experience = filled(p.experience)
+  const languages = p.languages.filter((l) => l.language.trim())
+  const s = p.sensitive
+  return {
+    contact: {
+      needs: missing([[p.given_name, "given name"], [p.family_name, "family name"], [p.phone, "phone"], [p.country_of_residence, "country"], [p.city, "city"]]),
+      summary: joined([p.given_name, p.family_name].map((n) => n.trim()).filter(Boolean).join(" "), p.city),
+    },
+    personal: {
+      needs: missing([[p.date_of_birth, "date of birth"], [p.nationality, "nationality"], [p.country_of_birth, "country of birth"], [p.place_of_birth, "town of birth"]]),
+      summary: p.nationality.trim(),
+    },
+    bio: { needs: missing([[p.headline, "headline"], [p.short_bio, "short bio"]]), summary: p.headline.trim() },
+    education: { needs: missing([[education.length, "a school or course"]]), summary: firstOf(education.map((e) => e.institution.trim() || e.qualification.trim() || "Untitled")) },
+    experience: { needs: missing([[experience.length, "a job or role"]]), summary: firstOf(experience.map((e) => e.organization.trim() || e.role.trim() || "Untitled")) },
+    skills: { needs: missing([[p.skills.length, "skills"], [languages.length, "languages"]]), summary: joined(...p.skills, ...languages.map((l) => l.language)) },
+    links: { needs: [], summary: joined(p.linkedin_url && "LinkedIn", p.website_url && "Website", p.github_url && "GitHub", ...filled(p.other_links).map((l) => l.label || l.url)) },
+    awards: { needs: [], summary: firstOf([...filled(p.awards), ...filled(p.publications)].map((a) => a.title.trim() || "Untitled")) },
+    references: { needs: [], summary: firstOf(filled(p.references).map((r) => r.name.trim() || "Unnamed")) },
+    private: { needs: [], summary: listPhrase([s.national_id && "National ID", (s.passport_number || s.passport_expiry) && (s.national_id ? "passport" : "Passport")].filter((v): v is string => !!v)) },
+  }
+}
+
+/** True until something besides the account email is in the profile. */
+export function isEmptyProfile(p: ProfileInput): boolean {
+  const state = profileState(p)
+  const { address_line1, address_line2, postal_code, phone, country_of_residence, date_of_birth, country_of_birth, place_of_birth, short_bio, long_bio, preferred_name, pronouns, gender } = p
+  return (
+    Object.values(state).every((s) => !s.summary) &&
+    ![address_line1, address_line2, postal_code, phone, country_of_residence, date_of_birth, country_of_birth, place_of_birth, short_bio, long_bio, preferred_name, pronouns, gender].some((v) => v?.trim())
+  )
+}
+
+export type ProjectSection = "basics" | "story" | "team" | "money" | "documents" | "other"
+
+export function projectState(p: ProjectInput): Record<ProjectSection, SectionState> {
+  const team = filled(p.team)
+  const story: [string, string][] = [
+    [p.problem, "problem"], [p.solution, "solution"], [p.target_customers, "customers"], [p.business_model, "business model"], [p.traction, "traction"],
   ]
-  return checks.filter(([ok]) => !ok).map(([, label]) => label)
+  return {
+    basics: {
+      needs: missing([[p.name, "name"], [p.tagline, "tagline"], [p.website_url, "website"], [p.sector, "sector"], [p.country, "country"]]),
+      summary: joined(stageLabel(p.stage), p.sector, p.country),
+    },
+    story: { needs: missing(story), summary: p.problem.trim() },
+    team: { needs: missing([[team.length, "a team member"]]), summary: firstOf(team.map((m) => m.name.trim() || m.role.trim() || "Unnamed")) },
+    money: { needs: missing([[p.use_of_funds, "use of funds"]]), summary: p.amount_sought.trim() ? `Seeking ${joined([p.currency, p.amount_sought].filter(Boolean).join(" "))}` : p.use_of_funds.trim() },
+    documents: { needs: [], summary: p.document_ids.length ? `${p.document_ids.length} ${p.document_ids.length === 1 ? "file" : "files"}` : "" },
+    other: { needs: [], summary: joined(...filled(p.custom_fields).map((f) => f.label || f.value)) },
+  }
 }
 
 /** Words as application forms count them: runs of non-space, ignoring stray punctuation. */
@@ -349,7 +383,7 @@ export function groupCorrections(list: Correction[], query = ""): { host: string
 }
 
 export function correctionValue(c: Pick<Correction, "value" | "wrong_field">): string {
-  if (c.wrong_field) return "Wrong field: Blesser leaves it alone"
+  if (c.wrong_field) return "Wrong field, left alone"
   if (c.value === null || c.value === "" || (Array.isArray(c.value) && !c.value.length)) return "Leave empty"
   return Array.isArray(c.value) ? c.value.join(", ") : c.value
 }

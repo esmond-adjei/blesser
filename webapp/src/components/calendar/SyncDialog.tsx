@@ -6,7 +6,9 @@ import * as api from "../../lib/api"
 import { useCalendarFeed } from "../../lib/opportunities"
 import { toastError, toastSuccess } from "../../lib/toast"
 import { ErrorState } from "../feedback/EmptyState"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog"
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "../ui/alert-dialog"
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog"
+import { Skeleton } from "../ui/feedback"
 
 export function SyncDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
@@ -14,23 +16,29 @@ export function SyncDialog({ open, onClose }: { open: boolean; onClose: () => vo
       {open ? (
         <DialogContent className="max-w-lg" onClose={onClose}>
           <DialogHeader>
-            <DialogTitle>Sync with your calendar</DialogTitle>
-            <DialogDescription>
-              Subscribe once and your application deadlines and dated to-dos appear in your calendar and stay up to date. The link is private: anyone with it can see your deadlines.
-            </DialogDescription>
+            <DialogTitle>Add deadlines to your calendar</DialogTitle>
+            <DialogDescription>Anyone with this private link can see your deadlines and to-dos.</DialogDescription>
           </DialogHeader>
-          <DialogBody><CalendarPanel /></DialogBody>
+          <DialogBody><CalendarLink /></DialogBody>
         </DialogContent>
       ) : null}
     </Dialog>
   )
 }
 
-function CalendarPanel() {
-  const [enabled, setEnabled] = React.useState(false)
-  const feed = useCalendarFeed(enabled)
+function calendarApps(feed: { url: string; webcal_url: string }) {
+  return [
+    { label: "Google Calendar", href: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(feed.webcal_url)}` },
+    { label: "Apple Calendar", href: feed.webcal_url },
+    { label: "Outlook", href: `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(feed.url)}&name=Blesser` },
+  ]
+}
+
+function CalendarLink() {
+  const feed = useCalendarFeed(true)
   const client = useQueryClient()
   const [rotating, setRotating] = React.useState(false)
+  const [confirming, setConfirming] = React.useState(false)
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
@@ -39,54 +47,56 @@ function CalendarPanel() {
       toastError(err, "Couldn't copy")
     }
   }
+  const rotate = async () => {
+    setRotating(true)
+    try {
+      client.setQueryData(["calendar-feed"], await api.rotateCalendarFeed())
+      setConfirming(false)
+      toastSuccess("New link made. The old one no longer works.")
+    } catch (err) {
+      toastError(err, "Couldn't make a new link")
+    } finally {
+      setRotating(false)
+    }
+  }
+
+  if (feed.isPending)
+    return (
+      <div role="status" aria-label="Loading your calendar link" className="space-y-4">
+        <Skeleton className="h-control-md" />
+        <Skeleton className="h-control-md" />
+      </div>
+    )
+  if (!feed.data) return <ErrorState compact title="Your calendar link didn't load" onRetry={() => void feed.refetch()} />
+
   return (
-    <div className="space-y-3">
-      {!enabled ? (
-        <Button size="sm" variant="secondary" onClick={() => setEnabled(true)}>
-          Get my calendar link
-        </Button>
-      ) : feed.isLoading ? (
-        <div className="h-10 animate-pulse rounded-md bg-surface-sunk motion-reduce:animate-none" />
-      ) : feed.data ? (
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            <Input readOnly value={feed.data.url} aria-label="Calendar subscription link" className="h-control-sm min-w-[240px] flex-1 type-code" onFocus={(e) => e.currentTarget.select()} />
-            <Button size="sm" onClick={() => void copy(feed.data.url)} icon={<Copy />}>
-              Copy
-            </Button>
-            <a href={feed.data.webcal_url} className={buttonVariants({ size: "sm", variant: "secondary" })}>
-              Open in calendar app
-            </a>
-          </div>
-          <ul className="list-disc space-y-1 pl-5 text-footnote text-ink-secondary">
-            <li>Google Calendar: Other calendars, then From URL, and paste the link.</li>
-            <li>Apple Calendar: File, then New Calendar Subscription.</li>
-            <li>Outlook: Add calendar, then Subscribe from web.</li>
-          </ul>
-          <Button
-            size="sm"
-            variant="quiet"
-            disabled={rotating}
-            onClick={async () => {
-              setRotating(true)
-              try {
-                const next = await api.rotateCalendarFeed()
-                client.setQueryData(["calendar-feed"], next)
-                toastSuccess("New link made. The old one no longer works.")
-              } catch (err) {
-                toastError(err, "Couldn't make a new link")
-              } finally {
-                setRotating(false)
-              }
-            }}
-            icon={<RefreshCw />}
-          >
-            Make a new link
-          </Button>
-        </div>
-      ) : (
-        <ErrorState compact title="Your calendar link didn't load" description="Try again in a moment." onRetry={() => void feed.refetch()} />
-      )}
+    <div className="space-y-4">
+      <div className="grid gap-2 sm:grid-cols-3">
+        {calendarApps(feed.data).map(({ label, href }) => (
+          <a key={label} href={href} {...(href.startsWith("https:") ? { target: "_blank", rel: "noopener noreferrer" } : {})} className={buttonVariants({ variant: "secondary" })}>
+            {label}
+          </a>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <Input readOnly value={feed.data.url} aria-label="Calendar link" className="flex-1 text-footnote" onFocus={(e) => e.currentTarget.select()} />
+        <Button onClick={() => void copy(feed.data.url)} icon={<Copy />}>Copy</Button>
+      </div>
+      <Button size="sm" variant="quiet" className="-ml-3.5" onClick={() => setConfirming(true)} icon={<RefreshCw />}>
+        Replace this link
+      </Button>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent className="max-w-sm">
+          <DialogHeader>
+            <AlertDialogTitle className="type-title-3">Replace your calendar link?</AlertDialogTitle>
+            <AlertDialogDescription className="text-callout text-ink-secondary">Calendars that use the old link stop updating until you add the new one.</AlertDialogDescription>
+          </DialogHeader>
+          <DialogFooter className="pt-5">
+            <Button variant="quiet" onClick={() => setConfirming(false)}>Keep this link</Button>
+            <Button variant="danger" disabled={rotating} onClick={() => void rotate()}>Replace link</Button>
+          </DialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

@@ -1,8 +1,9 @@
 import * as React from "react"
 import { Link } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
-import { Trash2, X } from "lucide-react"
-import { Button, Chip, Input, Select, buttonVariants, cn } from "@blesser/ui"
+import { toast } from "sonner"
+import { RefreshCw, Trash2, X } from "lucide-react"
+import { Button, Chip, Input } from "@blesser/ui"
 import * as api from "../../lib/api"
 import { CATEGORIES, CATEGORY_LABELS, KINDS, KIND_LABELS } from "../../lib/opportunities"
 import {
@@ -12,16 +13,19 @@ import {
   LEVEL_LABELS,
   describeFilters,
   filtersToParams,
+  suggestName,
   useMatchProfile,
   useSavedSearchMutations,
   useSavedSearches,
 } from "../../lib/matching"
-import type { AlertFrequency, MatchProfile, MatchProfileInput } from "../../lib/types"
-import { useAutosave } from "../../lib/autosave"
+import type { AlertFrequency, MatchProfile, MatchProfileInput, SavedSearch } from "../../lib/types"
 import { toastError, toastSuccess } from "../../lib/toast"
+import { ErrorState } from "../feedback/EmptyState"
 import { SkeletonStack } from "../ui/feedback"
+import { Select } from "../ui/select"
 import { CountrySelect } from "../ui/country-select"
 import { SettingRow, SettingsGroup, Switch } from "./controls"
+import { useSaveQueue } from "./useSaveQueue"
 
 const MAX_FIELDS = 12
 const MAX_COUNTRIES = 10
@@ -42,95 +46,61 @@ function toggle<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
 }
 
+const canAlert = (v: MatchProfileInput) => !!(v.categories.length || v.kinds.length || v.fields.length)
+
 export function MatchingPanel() {
   const profile = useMatchProfile()
   const qc = useQueryClient()
-  const track = useAutosave()
+  const queue = useSaveQueue<MatchProfile>(["match-profile"])
 
-  async function save(next: MatchProfileInput) {
-    qc.setQueryData<MatchProfile>(["match-profile"], (prev) => (prev ? { ...prev, ...next } : prev))
-    const saved = await track(api.putMatchProfile(next))
-    if (saved) {
-      qc.setQueryData(["match-profile"], saved)
-      void qc.invalidateQueries({ queryKey: ["opportunities"] })
-    } else {
-      void qc.invalidateQueries({ queryKey: ["match-profile"] })
-    }
+  async function save(next: MatchProfileInput, first = false) {
+    const saved = await queue((now) => ({ ...now, ...next, saved: true }), () => api.putMatchProfile(next))
+    if (!saved) return
+    void qc.invalidateQueries({ queryKey: ["opportunities"] })
+    if (first) toastSuccess(canAlert(next) && next.alerts !== "off" ? `For you and ${next.alerts} alerts are on` : "For you is on")
   }
 
-  async function clear() {
+  async function clear(previous: MatchProfileInput) {
     try {
       await api.deleteMatchProfile()
       await qc.invalidateQueries({ queryKey: ["match-profile"] })
       void qc.invalidateQueries({ queryKey: ["opportunities"] })
-      toastSuccess("Cleared. For you now uses deadlines only, and match alerts are off.")
+      toast.success("Preferences cleared. For you and its alerts are off.", {
+        duration: 8000,
+        action: { label: "Undo", onClick: () => void save(previous) },
+      })
     } catch (err) {
       toastError(err, "That didn't clear. Try again.")
     }
   }
 
+  if (profile.isError && !profile.data)
+    return <ErrorState title="Your feed settings didn't load" onRetry={() => void profile.refetch()} />
   if (!profile.data) {
-    return <SkeletonStack aria-label="Loading your feed settings" aria-busy="true" className="space-y-3" blocks={["h-24", "h-24", "h-24"]} />
+    return <SkeletonStack role="status" aria-label="Loading your feed settings" className="space-y-3" blocks={["h-24", "h-24", "h-24"]} />
   }
   const p = profile.data
   const value = toInput(p)
-  const set = (patch: Partial<MatchProfileInput>) => {
-    const next = { ...value, ...patch }
-    if (p.saved) void save(next)
-    else qc.setQueryData<MatchProfile>(["match-profile"], { ...p, ...patch })
-  }
+  const set = (patch: Partial<MatchProfileInput>) => void save({ ...value, ...patch }, !p.saved)
+  const suggested = !p.saved && (canAlert(value) || !!p.countries.length || !!p.levels.length)
 
   return (
     <>
-      {!p.saved ? (
-        <div className="flex flex-col gap-3 rounded-lg border border-forest/40 bg-forest-soft px-4 py-3.5 sm:flex-row sm:items-center sm:px-5">
-          <p className="min-w-0 flex-1 text-footnote text-ink">
-            {p.countries.length || p.fields.length || p.levels.length
-              ? "We filled this in from your Applicant Kit. Check it, then save to turn on For you and match alerts."
-              : "Tell us what you want to see, then save to turn on For you and match alerts."}
-          </p>
-          <Button size="sm" variant="primary" onClick={() => void save(value)}>
-            Save
-          </Button>
-        </div>
-      ) : null}
-
-      <SettingsGroup title="Preferences" description="Used to order the For you list and to pick what alerts tell you about.">
-        <SettingRow label="Who it's for" description="Your feed shows only these audiences. Leave all off to see every one.">
-          <ChipRow>
-            {CATEGORIES.map((c) => (
-              <Chip key={c} selected={value.categories.includes(c)} onClick={() => set({ categories: toggle(value.categories, c) })}>
-                {CATEGORY_LABELS[c]}
-              </Chip>
-            ))}
-          </ChipRow>
-        </SettingRow>
-        <SettingRow label="Kinds" description="Leave all off to hear about every kind.">
-          <ChipRow>
-            {KINDS.filter((k) => k !== "other").map((k) => (
-              <Chip key={k} selected={value.kinds.includes(k)} onClick={() => set({ kinds: toggle(value.kinds, k) })}>
-                {KIND_LABELS[k]}
-              </Chip>
-            ))}
-          </ChipRow>
-        </SettingRow>
-        <SettingRow label="Your stage">
-          <ChipRow>
-            {LEVELS.map((l) => (
-              <Chip key={l} selected={value.levels.includes(l)} onClick={() => set({ levels: toggle(value.levels, l) })}>
-                {LEVEL_LABELS[l]}
-              </Chip>
-            ))}
-          </ChipRow>
-        </SettingRow>
-        <SettingRow label="Fields and sectors" description="Your subject, sector or skills, such as public health, agritech or data science.">
-          <TermInput
-            values={value.fields}
-            max={MAX_FIELDS}
-            onChange={(fields) => set({ fields })}
+      <SettingsGroup>
+        {suggested ? (
+          <SettingRow
+            stack
+            label="Suggested from your Apply kit, not in use yet"
+            control={<Button size="sm" variant="primary" onClick={() => void save(value, true)}>Use these</Button>}
           />
+        ) : null}
+        <Choices label="Show listings for" any="Everyone" options={CATEGORIES} names={CATEGORY_LABELS} value={value.categories} onChange={(categories) => set({ categories })} />
+        <Choices label="Kinds you want" any="Any kind" options={KINDS.filter((k) => k !== "other")} names={KIND_LABELS} value={value.kinds} onChange={(kinds) => set({ kinds })} />
+        <Choices label="Your stage" options={LEVELS} names={LEVEL_LABELS} value={value.levels} onChange={(levels) => set({ levels })} />
+        <SettingRow label="Your fields and sectors">
+          <TermInput values={value.fields} max={MAX_FIELDS} onChange={(fields) => set({ fields })} />
         </SettingRow>
-        <SettingRow label="Countries you can apply from" description="Listings open only to other countries are left out. Regional and worldwide ones stay in.">
+        <SettingRow label="Countries you can apply from">
           <ChipRow>
             {value.countries.map((c) => (
               <RemovableChip key={c} label={c} onRemove={() => set({ countries: value.countries.filter((x) => x !== c) })} />
@@ -149,48 +119,54 @@ export function MatchingPanel() {
         </SettingRow>
       </SettingsGroup>
 
-      <SettingsGroup title="Match alerts" description="Sent to your inbox, and by push or email as set in Notifications.">
-        <SettingRow
-          label="New listings that fit you"
-          description="Needs at least one audience, kind or field above."
-          control={
-            <Select
-              aria-label="New match alerts"
-              className="h-control-sm w-auto min-w-[110px] text-footnote"
-              value={value.alerts}
-              onChange={(e) => set({ alerts: e.target.value as AlertFrequency })}
-            >
-              {ALERTS.map((a) => (
-                <option key={a} value={a}>
-                  {ALERT_LABELS[a]}
-                </option>
-              ))}
-            </Select>
-          }
-        />
-        <SettingRow
-          label="Closing soon"
-          description="Once a week, listings that fit you and close within two weeks."
-          control={<Switch checked={value.closing_soon} label="Weekly closing soon list" onChange={(on) => set({ closing_soon: on })} />}
-        />
-      </SettingsGroup>
+      {p.saved && canAlert(value) ? (
+        <SettingsGroup title="Alerts">
+          <SettingRow
+            label="New listings that fit you"
+            control={
+              <Select aria-label="Alerts for new listings that fit you" size="sm" align="end" className="w-28" value={value.alerts} onChange={(v) => set({ alerts: v as AlertFrequency })} options={ALERTS.map((a) => ({ value: a, label: ALERT_LABELS[a] }))} />
+            }
+          />
+          <SettingRow
+            label="Weekly list of those closing within 2 weeks"
+            control={<Switch checked={value.closing_soon} label="Weekly list of listings that fit you and close within 2 weeks" onChange={(on) => set({ closing_soon: on })} />}
+          />
+        </SettingsGroup>
+      ) : null}
 
       <SavedSearches />
 
       {p.saved ? (
-        <SettingsGroup>
-          <SettingRow
-            label="Clear your feed settings"
-            description="The feed shows every audience again, For you goes back to deadline order and match alerts stop. Saved searches stay."
-            control={
-              <Button size="sm" variant="quiet" onClick={() => void clear()}>
-                Clear
-              </Button>
-            }
-          />
-        </SettingsGroup>
+        <Button size="sm" variant="quiet" className="-ml-3.5" onClick={() => void clear(value)}>
+          Clear preferences
+        </Button>
       ) : null}
     </>
+  )
+}
+
+function Choices<T extends string>({ label, any, options, names, value, onChange }: {
+  label: string
+  /** Names the state where nothing is picked. */
+  any?: string
+  options: readonly T[]
+  names: Record<T, string>
+  value: T[]
+  onChange: (next: T[]) => void
+}) {
+  return (
+    <SettingRow label={label}>
+      <div role="group" aria-label={label}>
+        <ChipRow>
+          {any ? <Chip selected={!value.length} className={PICK} onClick={() => { if (value.length) onChange([]) }}>{any}</Chip> : null}
+          {options.map((o) => (
+            <Chip key={o} selected={value.includes(o)} className={PICK} onClick={() => onChange(toggle(value, o))}>
+              {names[o]}
+            </Chip>
+          ))}
+        </ChipRow>
+      </div>
+    </SettingRow>
   )
 }
 
@@ -200,19 +176,22 @@ export function ChipRow({ children }: { children: React.ReactNode }) {
 
 export function RemovableChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <Chip tone="forest" className="h-8 pr-1.5">
+    <Chip tone="forest" className="h-8 pr-1">
       {label}
       <button
         type="button"
         aria-label={`Remove ${label}`}
         onClick={onRemove}
-        className="grid size-5 cursor-pointer place-items-center rounded-full hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus"
+        className="relative grid size-6 cursor-pointer place-items-center rounded-full after:absolute after:-inset-1 pointer-fine:after:hidden hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus"
       >
         <X aria-hidden="true" className="size-3" />
       </button>
     </Chip>
   )
 }
+
+/** Unpicked chips need more contrast than the shared sunk grey gives in dark mode. */
+export const PICK = "not-aria-pressed:bg-neutral-soft not-aria-pressed:text-neutral-ink"
 
 export function TermInput({ values, max, onChange }: { values: string[]; max: number; onChange: (next: string[]) => void }) {
   const [draft, setDraft] = React.useState("")
@@ -235,9 +214,10 @@ export function TermInput({ values, max, onChange }: { values: string[]; max: nu
         <RemovableChip key={v} label={v} onRemove={() => onChange(values.filter((x) => x !== v))} />
       ))}
       {values.length < max ? (
+        <span className="flex min-w-0 items-center gap-1.5 max-sm:w-full">
         <Input
           aria-label="Add a field or sector"
-          placeholder="Add one, then press Enter"
+          placeholder={values.length ? "Add another" : "e.g. public health"}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -249,8 +229,11 @@ export function TermInput({ values, max, onChange }: { values: string[]; max: nu
             }
           }}
           onBlur={() => draft.trim() && add()}
-          className="h-8 w-56 max-w-full text-footnote"
+          enterKeyHint="done"
+          className="h-8 w-56 min-w-0 shrink text-footnote max-sm:flex-1 pointer-coarse:h-control-md"
         />
+        {draft.trim() ? <Button size="sm" onMouseDown={(e) => e.preventDefault()} onClick={add}>Add</Button> : null}
+        </span>
       ) : null}
     </ChipRow>
   )
@@ -258,65 +241,60 @@ export function TermInput({ values, max, onChange }: { values: string[]; max: nu
 
 function SavedSearches() {
   const searches = useSavedSearches()
-  const { update, remove } = useSavedSearchMutations()
-  if (!searches.data) return null
-  return (
-    <SettingsGroup
-      title="Saved searches"
-      description={searches.data.length ? "Each one can alert you when new listings match it." : undefined}
-    >
-      {searches.data.length === 0 ? (
+  const { create, update, remove } = useSavedSearchMutations()
+  if (searches.isError && !searches.data)
+    return (
+      <SettingsGroup title="Saved searches">
         <SettingRow
-          label="No saved searches yet"
-          description="Search or filter on Opportunities, then choose Save search."
-          control={
-            <Link to="/opportunities" className={cn(buttonVariants({ size: "sm", variant: "quiet" }))}>
-              Open Opportunities
+          stack
+          label="Your saved searches didn't load"
+          control={<Button size="sm" icon={<RefreshCw />} onClick={() => void searches.refetch()}>Try again</Button>}
+        />
+      </SettingsGroup>
+    )
+  if (!searches.data?.length) return null
+
+  const removeSearch = (s: SavedSearch) =>
+    remove.mutate(s.id, {
+      onSuccess: () =>
+        toast.success(`${s.name} deleted`, {
+          duration: 8000,
+          action: {
+            label: "Undo",
+            onClick: () => create.mutate({ name: s.name, filters: s.filters, alerts: s.alerts }, { onError: (err) => toastError(err, "Couldn't bring it back") }),
+          },
+        }),
+      onError: (err) => toastError(err, "That didn't delete. Try again."),
+    })
+
+  return (
+    <SettingsGroup title="Saved searches">
+      {searches.data.map((s) => (
+        <SettingRow
+          key={s.id}
+          stack
+          label={
+            <Link to={`/opportunities?${filtersToParams(s.filters).toString()}`} className="text-link wrap-anywhere hover:underline">
+              {s.name}
             </Link>
           }
+          description={s.name === suggestName(s.filters) ? undefined : <span className="wrap-anywhere">{describeFilters(s.filters)}</span>}
+          control={
+            <>
+              <Select
+                aria-label={`Alerts for ${s.name}`}
+                size="sm"
+                align="end"
+                className="w-36"
+                value={s.alerts}
+                onChange={(v) => update.mutate({ id: s.id, alerts: v as AlertFrequency }, { onError: (err) => toastError(err, "That didn't save. Try again.") })}
+                options={ALERTS.map((a) => ({ value: a, label: a === "off" ? "No alerts" : `${ALERT_LABELS[a]} alerts` }))}
+              />
+              <Button size="sm" variant="quiet" aria-label={`Delete ${s.name}`} data-tooltip="Delete" icon={<Trash2 />} onClick={() => removeSearch(s)} />
+            </>
+          }
         />
-      ) : (
-        searches.data.map((s) => (
-          <SettingRow
-            key={s.id}
-            stack
-            label={
-              <Link to={`/opportunities?${filtersToParams(s.filters).toString()}`} className="text-link hover:underline">
-                {s.name}
-              </Link>
-            }
-            description={describeFilters(s.filters)}
-            control={
-              <>
-                <Select
-                  aria-label={`Alerts for ${s.name}`}
-                  className="h-control-sm w-auto min-w-[110px] text-footnote"
-                  value={s.alerts}
-                  onChange={(e) =>
-                    update.mutate(
-                      { id: s.id, alerts: e.target.value as AlertFrequency },
-                      { onError: (err) => toastError(err, "That didn't save. Try again.") },
-                    )
-                  }
-                >
-                  {ALERTS.map((a) => (
-                    <option key={a} value={a}>
-                      {a === "off" ? "No alerts" : `${ALERT_LABELS[a]} alerts`}
-                    </option>
-                  ))}
-                </Select>
-                <Button
-                  size="sm"
-                  variant="quiet"
-                  aria-label={`Delete ${s.name}`}
-                  icon={<Trash2 />}
-                  onClick={() => remove.mutate(s.id, { onError: (err) => toastError(err, "That didn't delete. Try again.") })}
-                />
-              </>
-            }
-          />
-        ))
-      )}
+      ))}
     </SettingsGroup>
   )
 }

@@ -13,6 +13,15 @@ export const OTHER = "Something else"
 
 export const emptyDraft = (): Draft => ({ choice: "", choices: [], text: "", other: false })
 
+/** The prompt with what limits the answer, such as "(up to 3)" or "(optional)". */
+export function questionLabel(question: Question): string {
+  const limits = [
+    question.type === "multiple" && question.max_choices ? `up to ${question.max_choices}` : "",
+    question.required ? "" : "optional",
+  ].filter(Boolean)
+  return limits.length ? `${question.prompt} (${limits.join(", ")})` : question.prompt
+}
+
 /** The answer this draft gives, or null when it gives none. */
 export function answerOf(question: Question, draft: Draft): string | string[] | null {
   const text = draft.text.replace(/\s+/g, " ").trim()

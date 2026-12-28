@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
-import { MessageCircle } from "lucide-react"
+import { NavIcon } from "../layout/navIcons"
 import { useOpenAssistant } from "./dockContext"
 import { usePageContext } from "./pageContextState"
 
@@ -44,7 +44,7 @@ export function SelectionPrompt() {
       style={{ left: picked.x, top: picked.y }}
       className="bl-appear fixed z-[80] flex cursor-pointer items-center gap-2 rounded-lg border border-separator bg-surface px-3 py-2 text-footnote text-ink shadow-elevation-3 hover:bg-highlight"
     >
-      <MessageCircle className="size-4" aria-hidden="true" />
+      <NavIcon name="assistant" className="size-4" />
       Ask the Assistant about this
     </button>,
     document.body,

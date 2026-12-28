@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { Maximize2, PanelRight, PictureInPicture2, X } from "lucide-react"
 import { Button, cn } from "@blesser/ui"
@@ -41,7 +41,9 @@ export function AssistantDockProvider({ children }: { children: React.ReactNode 
   const [chatId, setChatIdState] = useState<string | undefined>(() => {
     try { return localStorage.getItem(chatKey) ?? undefined } catch { return undefined }
   })
+  const focusRef = useRef<"window" | "mascot" | null>(null)
   const setLayout = useCallback((next: Layout) => {
+    focusRef.current = "window"
     setLayoutState(next)
     setModeState((current) => {
       if (current === "closed") return current
@@ -51,6 +53,7 @@ export function AssistantDockProvider({ children }: { children: React.ReactNode 
     try { localStorage.setItem(LAYOUT_KEY, next) } catch { /* the choice resets on reload */ }
   }, [])
   const setMode = useCallback((next: Mode) => {
+    focusRef.current = next === "closed" ? "mascot" : "window"
     setModeState(next)
     saveMode(next)
     if (next !== "closed") setLayoutState(next)
@@ -62,8 +65,32 @@ export function AssistantDockProvider({ children }: { children: React.ReactNode 
       else localStorage.removeItem(chatKey)
     } catch { /* the chat is simply not remembered */ }
   }, [chatKey])
-  const value = useMemo(() => ({ mode, layout, chatId, setMode, setLayout, setChatId }), [mode, layout, chatId, setMode, setLayout, setChatId])
+  const value = useMemo(() => ({ mode, layout, chatId, setMode, setLayout, setChatId, focusRef }), [mode, layout, chatId, setMode, setLayout, setChatId])
   return <DockContext.Provider value={value}>{children}</DockContext.Provider>
+}
+
+/** Typing can start as soon as the window opens; on touch only the window is focused, so no keyboard jumps up. */
+function useWindowFocus<T extends HTMLElement>(shown: boolean) {
+  const { focusRef } = useDock()
+  const ref = useRef<T>(null)
+  useEffect(() => {
+    if (!shown || focusRef.current !== "window" || !ref.current) return
+    focusRef.current = null
+    const box = window.matchMedia("(pointer: coarse)").matches ? null : ref.current.querySelector("textarea")
+    ;(box ?? ref.current).focus({ preventScroll: true })
+  }, [shown, focusRef])
+  return ref
+}
+
+function useMascotFocus(there: boolean) {
+  const { focusRef } = useDock()
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!there || focusRef.current !== "mascot" || !ref.current) return
+    ref.current.focus({ preventScroll: true })
+    if (document.activeElement === ref.current) focusRef.current = null
+  }, [there, focusRef])
+  return ref
 }
 
 function useOnAssistantPage() {
@@ -72,7 +99,7 @@ function useOnAssistantPage() {
 }
 
 function WindowActions() {
-  const { mode, chatId, setMode, setLayout } = useDock()
+  const { mode, chatId, setMode, setLayout, focusRef } = useDock()
   const navigate = useNavigate()
   const floating = mode === "dock"
   return (
@@ -82,6 +109,8 @@ function WindowActions() {
         variant="quiet"
         iconOnly
         aria-label={floating ? "Show as side panel" : "Show as floating window"}
+        data-tooltip={floating ? "Side panel" : "Floating window"}
+        className="max-sm:hidden"
         icon={floating ? <PanelRight /> : <PictureInPicture2 />}
         onClick={() => setLayout(floating ? "panel" : "dock")}
       />
@@ -90,10 +119,11 @@ function WindowActions() {
         variant="quiet"
         iconOnly
         aria-label="Open full page"
+        data-tooltip="Full page"
         icon={<Maximize2 />}
-        onClick={() => { setMode("closed"); navigate(chatId ? assistantHref(chatId) : "/assistant") }}
+        onClick={() => { setMode("closed"); focusRef.current = null; navigate(chatId ? assistantHref(chatId) : "/assistant") }}
       />
-      <Button size="sm" variant="quiet" iconOnly aria-label="Close the Assistant" icon={<X />} onClick={() => setMode("closed")} />
+      <Button size="sm" variant="quiet" iconOnly aria-label="Close the Assistant" data-tooltip="Close" icon={<X />} onClick={() => setMode("closed")} />
     </>
   )
 }
@@ -110,12 +140,13 @@ export function AssistantMascot() {
   const open = useOpenAssistant()
   const onPage = useOnAssistantPage()
   const t = useOpenTransition(mode === "closed" && !onPage, 150)
+  const button = useMascotFocus(t.shown)
   if (!t.render) return null
   const pick = "grid size-8 cursor-pointer place-items-center rounded-full border border-separator bg-surface text-ink-secondary shadow-elevation-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
   return (
     <div
       className={cn(
-        "group fixed right-5 bottom-5 z-50 transition-all duration-150 max-sm:hidden motion-reduce:transition-none",
+        "group fixed right-5 bottom-5 z-50 transition-[opacity,scale,translate] duration-150 max-sm:hidden motion-reduce:transition-none",
         t.shown ? "scale-100 opacity-100" : "scale-75 opacity-0",
       )}
     >
@@ -124,6 +155,7 @@ export function AssistantMascot() {
         <button type="button" aria-label="Open as a side panel" title="Side panel" onClick={() => setMode("panel")} className={pick}><PanelRight className="size-4" aria-hidden="true" /></button>
       </div>
       <button
+        ref={button}
         type="button"
         aria-label="Ask the Assistant"
         onClick={open}
@@ -140,9 +172,12 @@ export function AssistantHeaderMascot({ className }: { className?: string }) {
   const { mode } = useDock()
   const open = useOpenAssistant()
   const onPage = useOnAssistantPage()
-  if (mode !== "closed" || onPage) return null
+  const there = mode === "closed" && !onPage
+  const button = useMascotFocus(there)
+  if (!there) return null
   return (
     <button
+      ref={button}
       type="button"
       aria-label="Ask the Assistant"
       title="Ask the Assistant"
@@ -161,6 +196,7 @@ export function AssistantDock() {
   const { mode } = useDock()
   const onPage = useOnAssistantPage()
   const t = useOpenTransition(mode === "dock" && !onPage, 180)
+  const box = useWindowFocus<HTMLElement>(t.shown)
   const [width, setWidth] = usePaneSize("blesser.assistant.dock.width", DOCK.w[2], DOCK.w[0], DOCK.w[1])
   const [height, setHeight] = usePaneSize("blesser.assistant.dock.height", DOCK.h[2], DOCK.h[0], DOCK.h[1])
   const start = useRef<{ x: number; y: number; w: number; h: number } | null>(null)
@@ -175,12 +211,23 @@ export function AssistantDock() {
     setWidth(from.w - (event.clientX - from.x))
     setHeight(from.h - (event.clientY - from.y))
   }
+  const nudge = (event: React.KeyboardEvent) => {
+    const step = event.shiftKey ? 64 : 16
+    if (event.key === "ArrowLeft") setWidth(width + step)
+    else if (event.key === "ArrowRight") setWidth(width - step)
+    else if (event.key === "ArrowUp") setHeight(height + step)
+    else if (event.key === "ArrowDown") setHeight(height - step)
+    else return
+    event.preventDefault()
+  }
   return (
     <section
+      ref={box}
+      tabIndex={-1}
       aria-label="Assistant"
       style={{ "--dock-w": `${width}px`, "--dock-h": `${height}px` } as CSSProperties}
       className={cn(
-        "fixed z-50 flex flex-col overflow-hidden border border-separator bg-surface shadow-elevation-3 transition-all duration-200 motion-reduce:transition-none",
+        "fixed z-50 flex flex-col overflow-hidden border outline-none border-separator bg-surface shadow-elevation-3 transition-[opacity,scale,translate] duration-200 motion-reduce:transition-none",
         "max-sm:inset-0 sm:right-5 sm:bottom-5 sm:h-[min(var(--dock-h),calc(100dvh-6rem))] sm:w-[min(var(--dock-w),calc(100vw-2.5rem))] sm:rounded-xl",
         t.shown ? "translate-y-0 scale-100 opacity-100" : "translate-y-3 scale-95 opacity-0",
       )}
@@ -189,12 +236,17 @@ export function AssistantDock() {
       <div
         role="separator"
         aria-orientation="horizontal"
-        aria-label="Resize the Assistant window"
+        aria-label="Resize the Assistant window with the arrow keys"
+        aria-valuemin={DOCK.w[0]}
+        aria-valuemax={DOCK.w[1]}
+        aria-valuenow={Math.round(width)}
+        tabIndex={0}
+        onKeyDown={nudge}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={() => { start.current = null }}
         onPointerCancel={() => { start.current = null }}
-        className="absolute top-0 left-0 hidden size-5 cursor-nwse-resize touch-none sm:block"
+        className="absolute top-0 left-0 hidden size-5 cursor-nwse-resize touch-none rounded-tl-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus sm:block"
       />
     </section>
   )
@@ -210,7 +262,7 @@ export function AssistantPanel() {
   const t = useOpenTransition(mode === "panel" && !onPage, 200)
   const [width, setWidth] = usePaneSize("blesser.assistant.panel.width", PANEL[2], PANEL[0], PANEL[1])
   const [active, setActive] = useState(false)
-  const aside = useRef<HTMLElement>(null)
+  const aside = useWindowFocus<HTMLElement>(t.shown)
   if (!t.render) return null
   const move = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!active) return
@@ -227,10 +279,11 @@ export function AssistantPanel() {
   return (
     <aside
       ref={aside}
+      tabIndex={-1}
       aria-label="Assistant"
       style={phone ? undefined : { width: t.shown ? width : 0 }}
       className={cn(
-        "relative flex min-h-0 shrink-0 overflow-hidden border-separator bg-canvas motion-reduce:transition-none",
+        "relative flex min-h-0 shrink-0 overflow-hidden border-separator outline-none bg-canvas motion-reduce:transition-none",
         active ? "transition-none" : "transition-[width,opacity] duration-200",
         phone ? "fixed inset-0 z-50" : "border-l",
         t.shown ? "opacity-100" : "opacity-0",

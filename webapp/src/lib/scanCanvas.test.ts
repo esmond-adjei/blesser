@@ -34,5 +34,7 @@ describe("scan canvas", () => {
     expect(centred.y + spot.y + CARD_H / 2).toBe((800 - COMPOSER_ROOM) / 2)
     const far = { x: spot.x + 5000, y: spot.y }
     expect(focusOffset([spot, far], 1200, 800)).toEqual(centred)
+    const beside = { x: spot.x + CARD_W + GAP, y: spot.y }
+    expect(focusOffset([spot], 1200, 800, [spot, beside])).toEqual(focusOffset([spot, beside], 1200, 800))
   })
 })

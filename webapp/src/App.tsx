@@ -1,6 +1,6 @@
 import * as React from "react"
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom"
-import { EmptyState } from "./components/feedback/EmptyState"
+import { EmptyState, ErrorState } from "./components/feedback/EmptyState"
 import { ErrorBoundary } from "./components/feedback/ErrorBoundary"
 import { LoadingScreen } from "./components/feedback/LoadingScreen"
 import { buttonVariants } from "@blesser/ui"
@@ -14,9 +14,7 @@ const OpportunityPage = React.lazy(() => import("./pages/OpportunityPage").then(
 const Notifications = React.lazy(() => import("./pages/Notifications").then((m) => ({ default: m.Notifications })))
 const Applications = React.lazy(() => import("./pages/Applications").then((m) => ({ default: m.Applications })))
 const ApplicationPage = React.lazy(() => import("./pages/ApplicationPage").then((m) => ({ default: m.ApplicationPage })))
-const Calendar = React.lazy(() => import("./pages/Calendar").then((m) => ({ default: m.Calendar })))
 const Scans = React.lazy(() => import("./pages/Scans").then((m) => ({ default: m.Scans })))
-const ScanDetail = React.lazy(() => import("./pages/Scans").then((m) => ({ default: m.ScanDetail })))
 const KitLayout = React.lazy(() => import("./pages/kit/KitLayout").then((m) => ({ default: m.KitLayout })))
 const KitProfile = React.lazy(() => import("./pages/kit/ProfileTab").then((m) => ({ default: m.ProfileTab })))
 const KitProjects = React.lazy(() => import("./pages/kit/ProjectsTab").then((m) => ({ default: m.ProjectsTab })))
@@ -37,11 +35,21 @@ const ConnectExtension = React.lazy(() => import("./pages/ConnectExtension").the
 const Privacy = React.lazy(() => import("./pages/Legal").then((m) => ({ default: m.Privacy })))
 const Terms = React.lazy(() => import("./pages/Legal").then((m) => ({ default: m.Terms })))
 
+function Starting() {
+  const { unreachable, retryBoot } = useAuth()
+  if (!unreachable) return <LoadingScreen />
+  return (
+    <main className="grid min-h-dvh place-items-center p-4">
+      <ErrorState title="Can't reach Blesser" description="Check your connection. You're still signed in." onRetry={retryBoot} />
+    </main>
+  )
+}
+
 /** Anonymous visitors go to sign-in; the boot refresh settles first so a session never flashes it. */
 function RequireAuth() {
   const { user, ready } = useAuth()
   const location = useLocation()
-  if (!ready) return <LoadingScreen />
+  if (!ready) return <Starting />
   const here = encodeURIComponent(location.pathname + location.search)
   if (!user) return <Navigate to={`/login?next=${here}`} replace />
   if (!user.feed_set_up) return <Navigate to={`/welcome?next=${here}`} replace />
@@ -55,18 +63,22 @@ function Home() {
   React.useEffect(() => {
     if (leave && SITE_URL) window.location.replace(SITE_URL)
   }, [leave])
-  if (!ready || leave) return <LoadingScreen />
+  if (!ready) return <Starting />
+  if (leave) return <LoadingScreen />
   return <Navigate to={user ? "/opportunities" : "/login"} replace />
 }
 
-function TodosRedirect() {
-  const { search } = useLocation()
-  return <Navigate to={`/calendar${search}`} replace />
+function CalendarRedirect() {
+  const from = new URLSearchParams(useLocation().search)
+  const to = new URLSearchParams({ view: "calendar" })
+  for (const key of ["todo", "open"]) if (from.get(key)) to.set(key, from.get(key)!)
+  return <Navigate to={`/applications?${to}`} replace />
 }
 
 function NotFound() {
   return (
     <EmptyState
+      heading="h1"
       title="Page not found"
       description="That link didn't open. Check the address, or head back to the opportunities."
       action={<Link to="/opportunities" className={buttonVariants({ size: "sm", variant: "primary" })}>Browse opportunities</Link>}
@@ -88,8 +100,8 @@ export default function App() {
               <Route path="applications" element={<Applications />} />
               <Route path="applications/:id" element={<ApplicationPage />} />
               <Route path="notifications" element={<Notifications />} />
-              <Route path="calendar" element={<Calendar />} />
-              <Route path="todos" element={<TodosRedirect />} />
+              <Route path="calendar" element={<CalendarRedirect />} />
+              <Route path="todos" element={<CalendarRedirect />} />
               <Route path="kit" element={<KitLayout />}>
                 <Route index element={<Navigate to="profile" replace />} />
                 <Route path="profile" element={<KitProfile />} />
@@ -100,7 +112,7 @@ export default function App() {
                 <Route path="corrections" element={<KitCorrections />} />
               </Route>
               <Route path="scans" element={<Scans />} />
-              <Route path="scans/:scanId" element={<ScanDetail />} />
+              <Route path="scans/:scanId" element={<Scans />} />
               <Route path="settings" element={<Settings />} />
               <Route path="settings/:section" element={<Settings />} />
               <Route path="*" element={<NotFound />} />

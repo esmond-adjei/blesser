@@ -262,6 +262,7 @@ export const rotateCalendarFeed = () => post<CalendarFeed>("/api/app/calendar/fe
 
 export const listScans = () => get<Scan[]>("/api/app/scans")
 export const getScan = (id: string) => get<Scan>(`/api/app/scans/${id}`)
+export const activeScans = () => get<{ running: number }>("/api/app/scans/active")
 export const scanAllowance = () => get<ScanAllowance>("/api/app/scans/allowance")
 export const startScan = (body: ScanRequest) => post<Scan>("/api/app/scans", body)
 export const rerunScan = (id: string, body: Omit<ScanRequest, "repeat"> = {}) => post<Scan>(`/api/app/scans/${id}/rerun`, body)
@@ -297,6 +298,8 @@ export interface AppNotification {
 export interface NotificationInbox {
   items: AppNotification[]
   unread: number
+  /** Older entries exist past the last one here. */
+  more?: boolean
   /** Stored timezone; null until the browser reports one. */
   timezone: string | null
 }
@@ -329,12 +332,16 @@ export interface PushDevice {
   last_ok_at: string | null
 }
 export const listNotifications = () => get<NotificationInbox>("/api/app/notifications")
-export const deleteNotification = (id: string) => del<{ removed: number }>(`/api/app/notifications/${encodeURIComponent(id)}`)
-export const deleteNotifications = (ids: string[]) =>
-  ids.length
-    ? del<{ removed: number }>(`/api/app/notifications?${new URLSearchParams(ids.map((id) => ["ids", id]))}`)
-    : Promise.resolve({ removed: 0 })
-export const clearNotifications = () => del<{ removed: number }>("/api/app/notifications")
+export const listOlderNotifications = (before: string) => get<NotificationInbox>(`/api/app/notifications?before=${encodeURIComponent(before)}`)
+export const restoreNotifications = (ids: string[]) => post<{ restored: number }>("/api/app/notifications/restore", { ids })
+/** The ids travel in the address, so a long list goes in parts. */
+export async function deleteNotifications(ids: string[]): Promise<{ ids: string[] }> {
+  const removed: string[] = []
+  for (let i = 0; i < ids.length; i += 100)
+    removed.push(...(await del<{ ids: string[] }>(`/api/app/notifications?${new URLSearchParams(ids.slice(i, i + 100).map((id) => ["ids", id]))}`)).ids)
+  return { ids: removed }
+}
+export const clearNotifications = () => del<{ ids: string[] }>("/api/app/notifications")
 export const markNotificationRead = (id: string) => post<{ marked: number }>(`/api/app/notifications/${id}/read`)
 export const markAllNotificationsRead = () => post<{ marked: number }>("/api/app/notifications/read-all")
 export const getNotificationPreferences = () => get<NotificationPreferences>("/api/app/notifications/preferences")

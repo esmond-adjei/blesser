@@ -7,19 +7,20 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "border-transparent bg-sun text-on-sun hover:bg-sun-hover",
+        primary: "border-transparent bg-action text-on-action hover:bg-action-hover",
         brand: "border-transparent bg-forest text-on-forest hover:bg-forest-hover",
         secondary: "border-control-border bg-surface text-ink hover:bg-highlight",
         quiet: "border-transparent bg-transparent text-ink hover:bg-highlight",
         danger: "border-transparent bg-critical text-on-critical hover:bg-critical/90",
       },
       size: {
-        sm: "h-control-sm px-3.5 text-[13px] leading-5",
+        sm: "h-control-sm px-3.5 text-[13px] leading-5 pointer-coarse:h-control-md",
         md: "h-control-md px-[18px] text-sm leading-5",
         lg: "h-control-lg px-6 text-base leading-6",
       },
       iconOnly: { true: "aspect-square px-0" },
     },
+    compoundVariants: [{ size: "sm", iconOnly: true, class: "pointer-coarse:w-control-md" }],
     defaultVariants: { variant: "secondary", size: "md" },
   },
 )

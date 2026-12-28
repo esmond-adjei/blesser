@@ -1,4 +1,5 @@
 import { API_BASE, ApiError, getAccessToken, parseDetail, refreshAccessToken, request } from "./api"
+import { utcMs } from "./format"
 import type { Opportunity } from "./types"
 
 export interface ToolStep {
@@ -65,6 +66,63 @@ export function activitySummary(entries: TraceEntry[]): string {
       ? `${first} and ${rest[0]}`
       : `${phrases.slice(0, -1).join(", ")}, and ${phrases.at(-1)}`
   return list[0].toUpperCase() + list.slice(1)
+}
+
+/** What a tool is doing right now, from the past-tense label the API sends. */
+export function runningLabel(label: string): string {
+  if (/^Asked /.test(label)) return "Preparing a few questions"
+  const words = label.replace(/^Checked /, "Checking ").replace(/^Searched /, "Searching ")
+  return words === label ? "Preparing a change" : words
+}
+
+/** A finished step in plain words, including ones that failed or were declined. */
+export function stepText(step: ToolStep): string {
+  const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
+  const skipped = / skipped$/.test(step.label)
+  const label = step.label.replace(/ (skipped|unavailable)$/, "")
+  if (skipped) return `Didn't ${lower(label)}`
+  if (step.ok) return label
+  return `Couldn't ${lower(label).replace(/^checked /, "check ").replace(/^searched /, "search ").replace(/^asked /, "ask ")}`
+}
+
+const DAY = 86_400_000
+
+/** Chats under the day they were last used, newest first as the API sends them. */
+export function groupChats(chats: AssistantChat[], now = new Date()): { label: string; items: AssistantChat[] }[] {
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const groups = new Map<string, AssistantChat[]>()
+  for (const chat of chats) {
+    const at = utcMs(chat.updated_at)
+    const label = at >= midnight ? "Today" : at >= midnight - 7 * DAY ? "Last 7 days" : "Older"
+    groups.set(label, [...(groups.get(label) ?? []), chat])
+  }
+  return [...groups].map(([label, items]) => ({ label, items }))
+}
+
+const RECORD_STARTERS: Record<string, string[]> = {
+  selection: ["Explain this", "Help me answer this"],
+  opportunity: ["Am I a good fit for this?", "What do I need to apply?", "Find others like this"],
+  application: ["What's left to do on this?", "Draft answers from my Apply kit", "Plan my time until the deadline"],
+  todo: ["Help me get this done", "Break this into smaller steps"],
+  project: ["Find funding for this project", "What's missing from this project?"],
+}
+
+/** First questions to offer: about the open record, else about the next deadline. */
+export function starters(context: string[], nextApplication?: string): string[] {
+  const kind = Object.keys(RECORD_STARTERS).find((key) => context.includes(key))
+  if (kind) return RECORD_STARTERS[kind]
+  return [
+    ...(nextApplication ? [`What's left to do for ${nextApplication}?`] : []),
+    "Which opportunities are closing soon?",
+    "Find opportunities that fit me",
+    ...(nextApplication ? [] : ["Help me fill in my Apply kit"]),
+  ]
+}
+
+/** "Label: value" lines from an approval note, or null when it is prose. */
+export function noteFacts(note: string): [string, string][] | null {
+  const facts = note.split("\n").map((line) => /^([A-Z][^:]{0,39}): (.+)$/.exec(line))
+  return facts.every((fact) => fact !== null) ? facts.map((fact) => [fact[1], fact[2]]) : null
 }
 
 type RecordKind =

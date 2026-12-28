@@ -41,7 +41,7 @@ export function OAuthButtons({ next }: { next: string }) {
       sessionStorage.setItem(OAUTH_STATE_KEY, state)
       window.location.assign(authorize_url)
     } catch (err) {
-      toastError(err)
+      toastError(err, "Couldn't start sign-in")
       setBusy(null)
     }
   }
@@ -54,12 +54,12 @@ export function OAuthButtons({ next }: { next: string }) {
           {MARKS[p.id]} {busy === p.id ? "Redirecting…" : `Continue with ${p.label}`}
         </Button>
       ))}
-      <p className="text-center text-footnote text-ink-secondary">
+      <p className="text-center text-footnote text-balance text-ink-secondary">
         By continuing you agree to the{" "}
         <Link to="/terms" className="font-semibold text-link hover:underline">Terms</Link> and the{" "}
         <Link to="/privacy" className="font-semibold text-link hover:underline">Privacy notice</Link>.
       </p>
-      <div className="flex items-center gap-3 text-footnote text-ink-tertiary" aria-hidden>
+      <div className="flex items-center gap-3 pt-3 text-footnote text-ink-secondary" aria-hidden>
         <span className="h-px flex-1 bg-separator" /> or <span className="h-px flex-1 bg-separator" />
       </div>
     </div>

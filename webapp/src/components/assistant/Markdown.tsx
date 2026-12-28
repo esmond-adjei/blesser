@@ -54,7 +54,7 @@ const STYLE = [
   "[&_a]:text-link [&_a]:underline [&_a]:underline-offset-2 [&_strong]:font-semibold",
   "[&_blockquote]:border-l-2 [&_blockquote]:border-separator [&_blockquote]:pl-4 [&_blockquote]:text-ink-secondary [&_hr]:border-separator",
   "[&_:not(pre)>code]:rounded-sm [&_:not(pre)>code]:bg-surface-sunk [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.875em]",
-  "[&_table]:w-full [&_table]:text-callout [&_th]:border-b [&_th]:border-separator [&_th]:bg-surface-sunk [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:border-separator [&_td]:px-3 [&_td]:py-2 [&_tr:last-child_td]:border-b-0",
+  "[&_table]:w-full [&_table]:text-callout [&_table]:wrap-break-word [&_:is(th,td)]:min-w-24 [&_th]:border-b [&_th]:border-separator [&_th]:bg-surface-sunk [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:border-separator [&_td]:px-3 [&_td]:py-2 [&_tr:last-child_td]:border-b-0",
 ].join(" ")
 
 export function Markdown({ text, className }: { text: string; className?: string }) {

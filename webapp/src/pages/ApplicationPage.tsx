@@ -1,84 +1,40 @@
+import { useMemo } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { ArrowUpRight, Trash2 } from "lucide-react"
-import { Button, buttonVariants } from "@blesser/ui"
-import { ApplicationDetail } from "../components/applications/ApplicationDetail"
+import { buttonVariants } from "@blesser/ui"
+import { ApplicationView } from "../components/applications/ApplicationView"
 import { EmptyState, ErrorState } from "../components/feedback/EmptyState"
-import { Skeleton } from "../components/ui/feedback"
-import { PageHeader } from "../components/layout/PageHeader"
+import { useShellHeader } from "../components/layout/shellHeader"
+import { Skeleton, SkeletonStack } from "../components/ui/feedback"
 import { ApiError } from "../lib/api"
-import { useApplication, useApplicationMutations } from "../lib/applications"
-import { toastError, toastSuccess } from "../lib/toast"
+import { useApplication } from "../lib/applications"
 
 export function ApplicationPage() {
   const { id } = useParams()
   const application = useApplication(id)
-  const { remove } = useApplicationMutations()
   const navigate = useNavigate()
   const app = application.data
+  useShellHeader(useMemo(() => ({ title: "Applications", titleTag: "span" as const, back: { to: "/applications", label: "Back to applications" } }), []))
 
   if (application.isPending) {
     return (
-      <div className="mx-auto max-w-3xl space-y-4" aria-busy="true">
+      <div className="mx-auto max-w-6xl overflow-hidden md:rounded-xl" aria-busy="true">
+        <h1 className="sr-only">Application</h1>
         <span className="sr-only" role="status">Loading application</span>
-        <Skeleton className="h-9 w-2/3" />
-        <Skeleton className="h-4 w-1/3" />
-        <Skeleton className="h-72 w-full" />
+        <Skeleton className="h-60 w-full rounded-none" />
+        <SkeletonStack className="space-y-3 p-8" blocks={["h-9 w-32", "h-5 w-1/4", "h-4 w-full", "h-4 w-2/3"]} />
       </div>
     )
   }
-
   if (!app) {
     const back = <Link to="/applications" className={buttonVariants({ size: "sm", variant: "secondary" })}>Back to applications</Link>
     if (application.error instanceof ApiError && application.error.status === 404) {
-      return <EmptyState title="Application not found" description="It may have been removed from your tracker." action={back} />
+      return <EmptyState heading="h1" title="Application not found" action={back} />
     }
-    return (
-      <ErrorState
-        title="Couldn't load that application"
-        description="Check your connection and try again."
-        action={back}
-        onRetry={() => void application.refetch()}
-      />
-    )
+    return <ErrorState heading="h1" title="Couldn't load that application" action={back} onRetry={() => void application.refetch()} />
   }
-
   return (
-    <div className="bl-enter mx-auto max-w-3xl space-y-5">
-      <PageHeader
-        title={app.title}
-        description={[app.organization, app.kind].filter(Boolean).join(", ")}
-        back={<Link to="/applications" className="hover:underline">Applications</Link>}
-        actions={
-          <>
-            {app.link ? (
-              <a href={app.link} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: "sm", variant: "secondary" })}>
-                Official page <ArrowUpRight />
-              </a>
-            ) : null}
-            <Button
-              size="sm"
-              variant="quiet"
-              className="text-critical hover:bg-critical-soft"
-              disabled={remove.isPending}
-              onClick={() =>
-                remove.mutate(app.id, {
-                  onSuccess: () => {
-                    toastSuccess("Removed from your applications")
-                    navigate("/applications", { replace: true })
-                  },
-                  onError: (err) => toastError(err, "Couldn't remove it"),
-                })
-              }
-              icon={<Trash2 />}
-            >
-              Remove
-            </Button>
-          </>
-        }
-      />
-      <div className="rounded-xl border border-separator bg-surface p-4 sm:p-5">
-        <ApplicationDetail key={app.id} app={app} />
-      </div>
+    <div className="mx-auto max-w-6xl max-md:-mx-4 max-md:-mt-5 max-md:pb-6 md:[&_header]:rounded-xl">
+      <ApplicationView key={app.id} page app={app} title={(props) => <h1 {...props} />} onRemoved={() => navigate("/applications", { replace: true })} />
     </div>
   )
 }

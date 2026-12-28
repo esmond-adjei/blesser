@@ -80,12 +80,12 @@ The logo has three animations. Only its own parts move (the three steps, the sun
 
 - Lucide icons (the `lucide-react` package), 24-unit grid, 1.75px stroke, drawn at 18px in buttons, 14px in chips and 20px in navigation. Icons inherit `currentColor`.
 - Icons accompany a word; icon-only buttons need an `aria-label` and a tooltip.
-- The Sunrise mark (see Logos), a half sun rising behind three steps, is the only custom glyph. Its geometry is the brand's one motif: the empty-state sunrise is its sun alone on the horizon, and the cover is built from it. Do not draw other illustrations, and do not use people illustrations in empty states.
+- The Sunrise mark (see Logos), a half sun rising behind three steps, is the only custom glyph outside the member app's menu. The member app's menu has its own six icons (`webapp/src/components/layout/navIcons.tsx`), outlined at rest and filled when selected. The mark's geometry is the brand's one motif: the empty-state sunrise is its sun alone on the horizon, and the cover is built from it. Do not draw other illustrations, and do not use people illustrations in empty states.
 
 ## The three surfaces
 
 - **Public site**: editorial and generous. `hero` headline, forest bands, opportunity cards in a three-column grid, one sun button per section. Signed-out visitors can browse everything published and are invited to create an account to track.
-- **Member app**: calm and dense. `title-2` page titles, cards and lists on `canvas`, sidebar with the forest selected state, countdowns everywhere a deadline appears.
+- **Member app**: calm and quiet. It loads `@blesser/ui/calm.css` after the tokens for a softer palette. Main buttons are forest, never sun; only the Assistant's sun stays bright. Lists sit on the surface with rules between rows, the selected menu item has a pale forest fill, and countdowns appear wherever a deadline does. The deadline calendar is a view of Applications, not a page. Inputs come from `webapp/src/components/ui` (select, combobox, date field, radio, country select).
 - **Admin console**: the same tokens at higher density. Tables over cards, `callout` cell text, `code` for ids and traces, `critical` for hide and delete. Publication state uses chips: Draft (neutral), In review (`sun`), Published (`forest`), Hidden (`critical`).
 
 ## Restraint

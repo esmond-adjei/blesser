@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { deadlineParts, sectionFor, sectionize } from "./feed"
+import { deadlineParts, offerOf, placeOf, sectionFor, sectionize } from "./feed"
 
 const item = (over: Partial<Parameters<typeof sectionFor>[0]> = {}) => ({
   rolling: false,
@@ -17,7 +17,7 @@ describe("feed sections", () => {
     expect(key(item({ days_left: 7 }))).toBe("Closing this week")
     expect(key(item({ days_left: 20 }))).toBe("Closing this month")
     expect(key(item({ days_left: 90 }))).toBe("Later")
-    expect(key(item({ rolling: true, days_left: null }))).toBe("Rolling or no date")
+    expect(key(item({ rolling: true, days_left: null }))).toBe("Any time")
     expect(key(item({ days_left: -2, is_open: false }))).toBe("Closed")
   })
 
@@ -61,5 +61,25 @@ describe("deadlineParts", () => {
     expect(deadlineParts({ ...base, rolling: true }, now).date).toBe("rolling")
     expect(deadlineParts({ ...base, is_open: false, days_left: -1 }, now).date).toBe("closed")
     expect(deadlineParts({ ...base, deadline_date: null, days_left: null, deadline: "End of March" }, now).date).toBe("End of March")
+  })
+})
+
+describe("row facts", () => {
+  it("picks the wording that says how much", () => {
+    expect(offerOf("Seed-stage investment, described with an average ticket of €300,000, plus support.")).toBe("Described with an average ticket of €300,000")
+    expect(offerOf("Mentorship; CHF 6,000/month stipend; insurance.")).toBe("CHF 6,000/month stipend")
+    expect(offerOf("Award to attend a conference up to GHc20,000.00; award for organizing one.")).toBe("Award to attend a conference up to GHc20,000.00")
+    expect(offerOf("1 million Swiss Francs for research")).toBe("1 million Swiss Francs for research")
+  })
+
+  it("falls back to covered costs, and to nothing", () => {
+    expect(offerOf("Mentorship, taxable monthly stipend")).toBe("Taxable monthly stipend")
+    expect(offerOf("Mentorship and exposure over 12 weeks")).toBe("")
+    expect(offerOf("Projects are supported, although no award amount or stipend is stated.")).toBe("")
+  })
+
+  it("shortens places", () => {
+    expect(placeOf("Europe (host universities: Romania, Spain)")).toBe("Europe")
+    expect(placeOf("")).toBe("")
   })
 })

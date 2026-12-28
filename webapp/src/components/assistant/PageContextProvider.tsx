@@ -30,9 +30,9 @@ function openRecord(pathname: string, search: URLSearchParams): { field: Field; 
   }
   const open = search.get("open")
   if (path === "/opportunities" && open) return { field: "opportunity_id", id: open }
-  if (path === "/applications" && open) return { field: "application_id", id: open }
-  if (path === "/calendar") {
-    if (search.get("todo")) return { field: "todo_id", id: search.get("todo") as string }
+  if (path === "/applications") {
+    const todo = search.get("todo")
+    if (todo) return { field: "todo_id", id: todo }
     if (open) return { field: "application_id", id: open }
   }
   return null
@@ -52,10 +52,10 @@ function useRecordTitle(record: { field: Field; id: string } | null) {
   }
 }
 
-type Choice = "off" | "dismissed" | "added"
+type Choice = "off" | "added"
 const NONE: Record<string, Choice> = {}
 
-/** Suggests what the member is looking at as chips they can keep, drop or dismiss before asking. */
+/** Suggests what the member is looking at as chips they can keep or leave out before asking. */
 export function PageContextProvider({ children }: { children: ReactNode }) {
   const { pathname, search } = useLocation()
   const pageKey = pathname + search
@@ -77,7 +77,7 @@ export function PageContextProvider({ children }: { children: ReactNode }) {
     if (selection) {
       list.push({ key: "selection", label: "Selection", detail: selection.length > 80 ? `${selection.slice(0, 80)}…` : selection, added: choices.selection !== "off" })
     }
-    return list.filter((chip) => choices[chip.key] !== "dismissed")
+    return list
   }, [record, title, choices, selection])
 
   const patch = useCallback((change: (prev: { choices: Record<string, Choice>; selection: string | null }) => { choices: Record<string, Choice>; selection: string | null }) => setState((prev) => {
@@ -85,7 +85,6 @@ export function PageContextProvider({ children }: { children: ReactNode }) {
     return { key: pageKey, ...change(base) }
   }), [pageKey])
   const toggle = useCallback((key: string) => patch((prev) => ({ ...prev, choices: { ...prev.choices, [key]: prev.choices[key] === "off" ? "added" : "off" } })), [patch])
-  const dismiss = useCallback((key: string) => patch((prev) => ({ ...prev, choices: { ...prev.choices, [key]: "dismissed" } })), [patch])
   const attachSelection = useCallback((text: string) => patch((prev) => ({ selection: text.slice(0, 5000), choices: { ...prev.choices, selection: "added" } })), [patch])
 
   const take = useCallback((): UiContext | undefined => {
@@ -101,6 +100,6 @@ export function PageContextProvider({ children }: { children: ReactNode }) {
     return context
   }, [chips, pageKey, record, selection, patch])
 
-  const value = useMemo(() => ({ chips, toggle, dismiss, attachSelection, take, hasRecord: !!record }), [chips, toggle, dismiss, attachSelection, take, record])
+  const value = useMemo(() => ({ chips, toggle, attachSelection, take, hasRecord: !!record }), [chips, toggle, attachSelection, take, record])
   return <PageContext.Provider value={value}>{children}</PageContext.Provider>
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { describeEvent, errorReason, formatDuration, parseSites, runSummary, scanElapsedMs, scheduleStatus, shortUrl, siteLabel, sourceStatus } from "./scanLog"
+import { describeEvent, errorReason, formatDuration, parseSites, runSummary, scanElapsedMs, scanProgress, scheduleStatus, shortUrl, siteLabel, sourceStatus } from "./scanLog"
 import type { MemberSource, Scan, ScanSchedule, ScanTask } from "./types"
 
 const task = (log: ScanTask["log"]): ScanTask => ({
@@ -54,18 +54,10 @@ describe("scan sites and catalog steps", () => {
     expect(siteLabel("https://mest.org")).toBe("mest.org")
   })
 
-  it("describes catalog searches and matches", () => {
+  it("describes catalog searches", () => {
     expect(describeEvent({ turn: 1, tool: "search_catalogue", input: { query: "agritech" }, ok: true }).text).toBe(
       "Searched the catalog for “agritech”",
     )
-    const matched = describeEvent({
-      turn: 2,
-      tool: "add_catalogue_match",
-      input: { opportunity_id: "o1" },
-      result_preview: JSON.stringify({ opportunity_id: "o1", title: "Volta Grant", added: true }),
-      ok: true,
-    })
-    expect(matched).toMatchObject({ kind: "save", text: "Matched Volta Grant", opportunityId: "o1" })
   })
 })
 
@@ -121,18 +113,27 @@ describe("repeating scans", () => {
 })
 
 describe("scanElapsedMs for a scan run again", () => {
-  const task = (created: string, started: string, finished: string | null) =>
-    ({ created_at: created, started_at: started, finished_at: finished }) as never
+  const task = (run: number, created: string, started: string, finished: string | null) =>
+    ({ run, created_at: created, started_at: started, finished_at: finished }) as never
   it("counts only the latest run, not the first start", () => {
     const scan = {
       status: "running",
       created_at: "2026-11-20T10:00:00",
       finished_at: null,
       tasks: [
-        task("2026-11-20T10:00:00", "2026-11-20T10:00:05", "2026-11-20T10:10:00"),
-        task("2026-11-21T09:00:00", "2026-11-21T09:00:10", null),
+        task(0, "2026-11-20T10:00:00", "2026-11-20T10:00:05", "2026-11-20T10:10:00"),
+        task(1, "2026-11-21T09:00:00", "2026-11-21T09:00:10", null),
       ],
     } as never
     expect(scanElapsedMs(scan, Date.parse("2026-11-21T09:02:10Z"))).toBe(120_000)
+  })
+})
+
+describe("scan progress", () => {
+  it("counts the newest run's finished steps", () => {
+    const read = (ok: boolean) => ({ turn: 1, tool: "fetch_page", input: { url: "https://mest.org" }, ok })
+    const search = { turn: 1, tool: "search_web", input: { query: "grants" }, ok: true }
+    expect(scanProgress({ tasks: [task([read(true)]), { ...task([search, read(true), read(true), read(false)]), run: 1 }] })).toBe("1 search, 2 pages read")
+    expect(scanProgress({ tasks: [task([])] })).toBe("")
   })
 })

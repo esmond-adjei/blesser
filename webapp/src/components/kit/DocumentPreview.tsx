@@ -44,7 +44,7 @@ export function DocumentPreview({ doc, size = "card", className }: { doc: KitDoc
 
   let body: React.ReactNode
   if (!near || preview.isPending) {
-    body = <div className="absolute inset-0 animate-pulse bg-surface-sunk motion-reduce:animate-none" />
+    body = <div className="absolute inset-0 animate-pulse bg-neutral-soft motion-reduce:animate-none" />
   } else if (url && !broken) {
     // Photos fill the tile. Pages sit like paper with their top showing. Slides fit whole.
     const photo = format === "image"

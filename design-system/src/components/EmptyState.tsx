@@ -7,6 +7,8 @@ export interface EmptyStateProps {
   action?: React.ReactNode
   /** Errors keep the layout but drop the sunrise. */
   error?: boolean
+  /** "h1" when this is the whole page. */
+  heading?: "h1" | "h2"
   className?: string
 }
 
@@ -22,7 +24,7 @@ export function Sunrise({ className }: { className?: string }) {
   )
 }
 
-export function EmptyState({ title, description, action, error, className }: EmptyStateProps) {
+export function EmptyState({ title, description, action, error, heading: Heading = "h2", className }: EmptyStateProps) {
   return (
     <div
       role={error ? "alert" : undefined}
@@ -30,7 +32,7 @@ export function EmptyState({ title, description, action, error, className }: Emp
     >
       {error ? null : <Sunrise className="mb-1" />}
       <div className="flex flex-col items-center gap-1">
-        <h2 className="m-0 type-title-2 text-ink">{title}</h2>
+        <Heading className="m-0 type-title-2 text-ink">{title}</Heading>
         {description ? <p className="m-0 text-body text-ink-secondary">{description}</p> : null}
         {action ? <div className="mt-2 flex flex-wrap items-center justify-center gap-2">{action}</div> : null}
       </div>

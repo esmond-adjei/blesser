@@ -43,8 +43,8 @@ export function revealOffset(spot: Pos, offset: Pos, width: number, height: numb
   return clampOffset({ x: offX ? GAP - spot.x : offset.x, y: offY ? GAP - spot.y : offset.y }, width, height)
 }
 
-/** The offset that centres these cards in the view above the composer; when they don't fit, the first one. */
-export function focusOffset(spots: Pos[], width: number, height: number): Pos | null {
+/** The offset that centres every card above the composer; along an axis where they don't fit, the ones to focus on, else the first of those. */
+export function focusOffset(spots: Pos[], width: number, height: number, all: Pos[] = spots): Pos | null {
   if (!spots.length) return null
   const room = height - COMPOSER_ROOM
   const box = (ps: Pos[]) => ({
@@ -53,10 +53,11 @@ export function focusOffset(spots: Pos[], width: number, height: number): Pos | 
     right: Math.max(...ps.map((p) => p.x + CARD_W)),
     bottom: Math.max(...ps.map((p) => p.y + CARD_H)),
   })
-  let b = box(spots)
-  if (b.right - b.left > width - 2 * GAP || b.bottom - b.top > room - 2 * GAP) b = box(spots.slice(0, 1))
+  const choices = [box(all), box(spots), box(spots.slice(0, 1))]
+  const across = choices.find((b) => b.right - b.left <= width - 2 * GAP) ?? choices[2]
+  const down = choices.find((b) => b.bottom - b.top <= room - 2 * GAP) ?? choices[2]
   return clampOffset(
-    { x: Math.round(width / 2 - (b.left + b.right) / 2), y: Math.round(room / 2 - (b.top + b.bottom) / 2) },
+    { x: Math.round(width / 2 - (across.left + across.right) / 2), y: Math.round(room / 2 - (down.top + down.bottom) / 2) },
     width,
     height,
   )

@@ -1,425 +1,270 @@
-import { useIsMobile } from "../hooks/use-mobile"
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "../components/ui/shadcn/sheet"
+import { DateField } from "../components/ui/date-field"
+import { Select } from "../components/ui/select"
 import * as React from "react"
-import { Link } from "react-router-dom"
-import { ArrowUpRight, Columns3, List, MoveRight, PanelRightOpen, Plus, Trash2 } from "lucide-react"
-import {
-  OPEN_STATUSES,
-  STATUSES,
-  STATUS_LABEL,
-  useApplication,
-  useApplicationMutations,
-  useApplications,
-} from "../lib/applications"
+import { Link, useSearchParams } from "react-router-dom"
+import { ArrowUpRight, CalendarDays, Columns3, List, MoveRight, PanelRightOpen, Plus, RefreshCw, Search, Trash2 } from "lucide-react"
+import { Button, Field, Input, buttonVariants } from "@blesser/ui"
+import { STATUSES, STATUS_LABEL, useApplication, useApplicationMutations, useApplications } from "../lib/applications"
+import { BOARD_GROUPS, DUE_FILTERS, LIST_GROUPS, boardColumns, groupApplications, inDueWindow, kindOf, sortApplications, type GroupBy, type Sort } from "../lib/applicationGroups"
 import { toastError, toastSuccess } from "../lib/toast"
-import { useDrawerParam } from "../lib/urlParams"
-import type { Application, ApplicationStatus as Status } from "../lib/types"
-import {
-  Button,
-  Chip,
-  Countdown,
-  Field,
-  Input,
-  buttonVariants,
-  cn,
-  daysUntil,
-  type ChipTone,
-} from "@blesser/ui"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "../components/ui/dialog"
-import { EmptyState, ErrorState } from "../components/feedback/EmptyState"
+import { useDrawerParam, useUrlParam } from "../lib/urlParams"
+import type { Application, ApplicationStatus } from "../lib/types"
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog"
+import { Sheet, SheetContent, SheetTitle } from "../components/ui/shadcn/sheet"
+import { Centred } from "../components/feedback/Centred"
+import { ErrorState } from "../components/feedback/EmptyState"
 import { Skeleton, SkeletonStack } from "../components/ui/feedback"
-import { PageHeader, Segmented } from "../components/layout/PageHeader"
-import { ApplicationDetail } from "../components/applications/ApplicationDetail"
-import { ActionContextMenu, ActionMenuButton, type MenuAction } from "../components/ui/menu"
+import { Segmented } from "../components/layout/PageHeader"
+import { ActiveFilters, FiltersButton } from "../components/layout/Toolbar"
+import { useShellHeader } from "../components/layout/shellHeader"
+import { Switch } from "../components/settings/controls"
+import { todayIso } from "../components/todos/TodoList"
+import type { MenuAction } from "../components/ui/menu"
+import { ApplicationView, useMove } from "../components/applications/ApplicationView"
+import { Board } from "../components/applications/Board"
+import { DeadlineCalendar } from "../components/applications/DeadlineCalendar"
+import { RemoveApplicationDialog } from "../components/applications/RemoveApplicationDialog"
+import { Rows } from "../components/applications/Rows"
+import { useIsMobile } from "../hooks/use-mobile"
+import { useSplit } from "../hooks/use-split"
 
-const STATUS_TONE: Record<Status, ChipTone> = {
-  saved: "neutral",
-  preparing: "sun",
-  submitted: "info",
-  interview: "forest",
-  accepted: "bloom",
-  rejected: "neutral",
-}
-
-const COLUMNS: { id: string; label: string; statuses: Status[]; dot: string }[] = [
-  { id: "saved", label: "Saved", statuses: ["saved"], dot: "bg-control-border" },
-  { id: "preparing", label: "Preparing", statuses: ["preparing"], dot: "bg-sun" },
-  { id: "submitted", label: "Submitted", statuses: ["submitted"], dot: "bg-info" },
-  { id: "interview", label: "Interview", statuses: ["interview"], dot: "bg-forest" },
-  { id: "decision", label: "Decision", statuses: ["accepted", "rejected"], dot: "bg-bloom" },
+type View = "board" | "list" | "calendar"
+const VIEWS: { value: View; label: string; icon: React.ReactNode }[] = [
+  { value: "board", label: "Board", icon: <Columns3 aria-hidden="true" /> },
+  { value: "list", label: "List", icon: <List aria-hidden="true" /> },
+  { value: "calendar", label: "Calendar", icon: <CalendarDays aria-hidden="true" /> },
 ]
-
-function Deadline({ app, className }: { app: Application; className?: string }) {
-  if (!OPEN_STATUSES.includes(app.status) && app.status !== "submitted") return null
-  if (!app.deadline_date) return app.deadline ? <Countdown variant="text" label={app.deadline} className={className} /> : null
-  return <Countdown variant="text" daysLeft={daysUntil(app.deadline_date)} date={app.deadline_date} className={className} />
-}
-
-const FILTERS = [
-  { value: "active", label: "In progress" },
-  { value: "all", label: "All" },
-  ...STATUSES,
+const SORTS: { value: Sort; label: string }[] = [
+  { value: "deadline", label: "Closing soonest" },
+  { value: "name", label: "Name" },
+  { value: "updated", label: "Recently updated" },
 ]
+const ON_OFF = ["on", "off"] as const
 
-type View = "list" | "board"
-const VIEW_KEY = "blesser.applications.view"
-
-function useView(): [View, (view: View) => void] {
-  const [view, setView] = React.useState<View>(() => {
+function useStored<T extends string>(key: string, allowed: readonly T[], initial: T): [T, (next: T) => void] {
+  const [value, setValue] = React.useState<T>(() => {
     try {
-      const saved = localStorage.getItem(VIEW_KEY)
-      return saved === "board" ? saved : "list"
+      const saved = localStorage.getItem(`blesser.applications.${key}`) as T
+      return allowed.includes(saved) ? saved : initial
     } catch {
-      return "list"
+      return initial
     }
   })
-  return [
-    view,
-    (next) => {
-      setView(next)
-      try {
-        localStorage.setItem(VIEW_KEY, next)
-      } catch {
-        // Storage can be blocked; the choice still holds for this visit.
-      }
-    },
-  ]
+  return [value, (next) => {
+    setValue(next)
+    try {
+      localStorage.setItem(`blesser.applications.${key}`, next)
+    } catch {
+      // Storage can be blocked; the choice still holds for this visit.
+    }
+  }]
 }
 
-function useAppActions(onOpen: (app: Application) => void) {
-  const { update, remove } = useApplicationMutations()
-  const move = (app: Application, status: Status) =>
-    app.status !== status &&
-    update.mutate({ id: app.id, body: { status } }, { onError: (err) => toastError(err, "The status didn't save. Try again.") })
-  const actionsFor = (app: Application): MenuAction[] => [
-    { label: "Open", icon: <PanelRightOpen />, onSelect: () => onOpen(app) },
-    { kind: "radio", label: "Move to", icon: <MoveRight />, value: app.status, options: STATUSES, onChange: (v) => move(app, v as Status) },
-    ...(app.link ? [{ label: "Official page", icon: <ArrowUpRight />, href: app.link } satisfies MenuAction] : []),
-    { kind: "separator" },
-    {
-      label: "Remove",
-      icon: <Trash2 />,
-      danger: true,
-      onSelect: () =>
-        remove.mutate(app.id, {
-          onSuccess: () => toastSuccess("Removed from your applications"),
-          onError: (err) => toastError(err, "Couldn't remove it"),
-        }),
-    },
-  ]
-  return { move, actionsFor }
+function Pick({ label, value, onChange, options, className, small }: { label: string; small?: boolean; value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; className?: string }) {
+  return (
+    <Select aria-label={label} size={small ? "sm" : "md"} className={className} value={value} onChange={onChange} options={options} />
+  )
 }
 
 export function Applications() {
-  const { data, isLoading, isError, refetch } = useApplications()
-  const [filter, setFilter] = React.useState("active")
-  const [view, setView] = useView()
-  const [adding, setAdding] = React.useState(false)
-  // ?open=<id> opens that application, e.g. from a to-do's link.
+  const list = useApplications()
+  const phone = useIsMobile()
+  const today = todayIso()
+  const [root, split] = useSplit(900)
+  const [bar, wideBar] = useSplit(1000)
+  const [savedView, saveView] = useStored("view", VIEWS.map((v) => v.value), "board")
+  const [linkedView, setLinkedView] = useUrlParam("view")
+  const view = VIEWS.find((v) => v.value === linkedView)?.value ?? savedView
+  const setView = (next: typeof view) => {
+    saveView(next)
+    if (linkedView) setLinkedView("")
+  }
+  const [listBy, setListBy] = useStored("listGroup", LIST_GROUPS.map((g) => g.value), "month")
+  const [boardBy, setBoardBy] = useStored("boardGroup", BOARD_GROUPS.map((g) => g.value), "status")
+  const [empties, setEmpties] = useStored("emptyColumns", ON_OFF, "on")
+  const [query, setQuery] = useUrlParam("q")
+  const [statusParam, setStatus] = useUrlParam("status")
+  const [due, setDue] = useUrlParam("due")
+  const [kind, setKind] = useUrlParam("kind")
+  const [sortParam, setSort] = useUrlParam("sort", "deadline")
+  const [, setParams] = useSearchParams()
+  const sort = SORTS.some((s) => s.value === sortParam) ? (sortParam as Sort) : "deadline"
+  const status = STATUSES.some((s) => s.value === statusParam) ? (statusParam as ApplicationStatus) : ""
   const drawer = useDrawerParam()
-  const openApplication = (app: Application) => drawer.open(app.id)
-  const { move, actionsFor } = useAppActions(openApplication)
+  const [adding, setAdding] = React.useState(false)
+  const [removing, setRemoving] = React.useState<Application | null>(null)
+  const move = useMove()
 
-  const apps = (data ?? []).filter((a) => {
-    if (view !== "list" || filter === "all") return true
-    if (filter === "active") return a.status !== "accepted" && a.status !== "rejected"
-    return a.status === filter
-  })
+  const all = list.data ?? []
+  const words = query.trim().toLowerCase()
+  const apps = sortApplications(
+    all.filter((a) =>
+      (!status || a.status === status) &&
+      (!due || inDueWindow(a, due, today)) &&
+      (!kind || kindOf(a) === kind) &&
+      (!words || `${a.title} ${a.organization} ${a.location} ${kindOf(a)}`.toLowerCase().includes(words))),
+    sort,
+  )
+  const kinds = [...new Set(all.map(kindOf).filter(Boolean))].sort()
+  const active = [
+    ...(status ? [{ key: "status", label: STATUS_LABEL[status] }] : []),
+    ...(due ? [{ key: "due", label: DUE_FILTERS.find((d) => d.value === due)?.label ?? due }] : []),
+    ...(kind ? [{ key: "kind", label: kind }] : []),
+  ]
+  const clear = (keys: string[]) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev)
+      keys.forEach((k) => next.delete(k))
+      return next
+    }, { replace: true })
 
-  const countFor = (value: string) =>
-    value === "all"
-      ? data?.length
-      : value === "active"
-        ? data?.filter((a) => a.status !== "accepted" && a.status !== "rejected").length
-        : data?.filter((a) => a.status === value).length
+  const open = (app: Application) => drawer.open(app.id, split)
+  const actionsFor = (app: Application): MenuAction[] => [
+    { label: "Open", icon: <PanelRightOpen />, onSelect: () => open(app) },
+    { kind: "radio", label: "Move to", icon: <MoveRight />, value: app.status, options: STATUSES, onChange: (v) => move(app, v as ApplicationStatus) },
+    ...(app.link ? [{ label: "Official page", icon: <ArrowUpRight />, href: app.link } satisfies MenuAction] : []),
+    { kind: "separator" },
+    { label: "Remove", icon: <Trash2 />, danger: true, onSelect: () => setRemoving(app) },
+  ]
+  const views = { selected: drawer.id, onOpen: open, onMove: move, actionsFor }
 
-  const board = view === "board"
+  const shownDetail = split && drawer.id
+  const add = <Button variant={shownDetail ? "secondary" : "primary"} iconOnly icon={<Plus />} aria-label="Add an application" data-tooltip="Add an application" onClick={() => setAdding(true)} />
+  useShellHeader(React.useMemo(() => ({ title: "Applications", bare: true, actions: add }), [])) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const group: { value: GroupBy; set: (v: GroupBy) => void; options: { value: GroupBy; label: string }[] } | null =
+    view === "board" ? { value: boardBy, set: setBoardBy, options: BOARD_GROUPS } : view === "list" ? { value: listBy, set: setListBy, options: LIST_GROUPS } : null
+
   return (
-    <div className={cn("nice-scroll flex min-h-0 flex-1 flex-col", board ? "overflow-hidden" : "overflow-y-auto")}>
-    <div className={cn("mx-auto flex w-full max-w-content flex-1 flex-col gap-5 px-4 pt-5 sm:px-8 md:pt-8", board ? "min-h-0 pb-4" : "pb-12")}>
-      <PageHeader
-        title="Applications"
-        description="Everything you're applying for. Saved and preparing applications get reminders 14, 7 and 1 days before the deadline."
-        actions={
-          <>
-            <Segmented
-              label="View"
-              value={view}
-              onChange={setView}
-              options={[
-                { value: "list", label: "List", icon: <List aria-hidden="true" /> },
-                { value: "board", label: "Board", icon: <Columns3 aria-hidden="true" /> },
-              ]}
-            />
-            <Button data-tooltip="You can also use the assistant to add applications" size="sm" onClick={() => setAdding(true)} icon={<Plus />}>
-              Add manually
-            </Button>
-          </>
-        }
-      />
+    <div ref={root} className="@container flex min-h-0 flex-1 flex-col">
+      <h1 className="sr-only max-md:hidden">Applications</h1>
+      <div ref={bar} className="shrink-0 space-y-2 border-b border-separator px-4 py-3 md:px-5">
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-ink-tertiary" />
+            <Input type="search" aria-label="Search applications" placeholder={phone ? "Search" : "Search applications"} value={query} onChange={(e) => setQuery(e.target.value)} className="h-control-md w-full bg-transparent pr-2 pl-10 text-body max-[359px]:pl-9" />
+          </div>
+          <Segmented label="View" value={view} onChange={setView} options={VIEWS} className="shrink-0" />
+          <FiltersButton count={active.length}>
+            {group && !wideBar ? <Field label="Sort"><Pick label="Sort" small value={sort} onChange={setSort} options={SORTS} /></Field> : null}
+            {group && !wideBar ? <Field label="Group by"><Pick label="Group by" small value={group.value} onChange={(v) => group.set(v as GroupBy)} options={group.options} /></Field> : null}
+            <Field label="Status"><Pick label="Status" small value={status} onChange={setStatus} options={[{ value: "", label: "Any status" }, ...STATUSES]} /></Field>
+            <Field label="Deadline"><Pick label="Deadline" small value={due} onChange={setDue} options={[{ value: "", label: "Any deadline" }, ...DUE_FILTERS]} /></Field>
+            {kinds.length > 1 ? <Field label="Kind"><Pick label="Kind" small value={kind} onChange={setKind} options={[{ value: "", label: "All kinds" }, ...kinds.map((k) => ({ value: k, label: k }))]} /></Field> : null}
+            {view === "board" ? (
+              <div className="flex h-9 items-center gap-2.5 text-callout text-ink pointer-coarse:h-control-md">
+                <span className="min-w-0 flex-1">Show empty columns</span>
+                <Switch checked={empties === "on"} label="Show empty columns" onChange={(on) => setEmpties(on ? "on" : "off")} />
+              </div>
+            ) : null}
+          </FiltersButton>
+          {group && wideBar ? (
+            <>
+              <Pick label="Group by" className="w-48 shrink-0 text-callout" value={group.value} onChange={(v) => group.set(v as GroupBy)} options={group.options.map((o) => ({ ...o, label: o.value === "none" ? o.label : `By ${o.label.toLowerCase()}` }))} />
+              <Pick label="Sort" className="w-44 shrink-0 text-callout" value={sort} onChange={setSort} options={SORTS} />
+            </>
+          ) : null}
+          <div className="max-md:hidden">{add}</div>
+        </div>
+        <ActiveFilters filters={active} onClear={clear} />
+      </div>
 
-      {view === "list" ? (
-        <Segmented
-          label="Filter by status"
-          value={filter}
-          onChange={setFilter}
-          options={FILTERS.map((f) => ({ value: f.value, label: f.label, count: countFor(f.value) || undefined }))}
-        />
-      ) : null}
-
-      {isLoading ? (
-        <div className="h-48 animate-pulse rounded-lg bg-surface-sunk motion-reduce:animate-none" />
-      ) : isError ? (
-        <ErrorState title="Your applications didn't load" description="Try again in a moment." onRetry={() => void refetch()} />
-      ) : apps.length === 0 ? (
-        <EmptyState
-          title={data?.length ? "Nothing with this status" : "Nothing tracked yet"}
-          description="Track an opportunity from the catalogue, or add one by hand."
+      {list.isError && view !== "calendar" ? (
+        <Centred error title="Your applications didn't load" action={<Button icon={<RefreshCw />} onClick={() => void list.refetch()}>Try again</Button>} />
+      ) : !list.isPending && !all.length && view !== "calendar" ? (
+        <Centred
+          title="Nothing tracked yet"
           action={
-            <Link to="/opportunities" className={buttonVariants({ size: "sm" })}>
-              Browse opportunities
-            </Link>
+            <>
+              <Link to="/opportunities" className={buttonVariants({ variant: "primary" })}>Browse opportunities</Link>
+              <Button onClick={() => setAdding(true)}>Add one yourself</Button>
+            </>
           }
         />
-      ) : view === "board" ? (
-        <Board key="board" apps={apps} onOpen={openApplication} onMove={move} actionsFor={actionsFor} />
       ) : (
-        <ul key="list" className="divide-y divide-separator rounded-lg border border-separator bg-surface">
-          {apps.map((app, i) => {
-            const done = app.requirements.filter((r) => r.done).length
-            const meta = [app.organization, app.requirements.length ? `${done} of ${app.requirements.length} ready` : ""].filter(Boolean)
-            const actions = actionsFor(app)
-            return (
-              <ActionContextMenu key={app.id} actions={actions}>
-                <li
-                  style={{ "--i": i } as React.CSSProperties}
-                  className="bl-enter flex items-center gap-3 px-3 py-3 transition-colors hover:bg-highlight/50 data-[state=open]:bg-highlight/50 sm:gap-4 sm:px-4"
-                >
-                  <button type="button" className="min-w-0 flex-1 cursor-pointer text-left" onClick={() => openApplication(app)}>
-                    <span className="block text-callout font-semibold text-ink hover:textlink">{app.title}</span>
-                    {meta.length ? <span className="mt-0.5 block truncate text-footnote text-ink-tertiary">{meta.join(", ")}</span> : null}
-                    <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 sm:hidden">
-                      <Chip tone={STATUS_TONE[app.status]}>{STATUS_LABEL[app.status]}</Chip>
-                      <Deadline app={app} />
-                    </span>
-                  </button>
-                  <Chip tone={STATUS_TONE[app.status]} className="max-sm:hidden">
-                    {STATUS_LABEL[app.status]}
-                  </Chip>
-                  <span className="w-24 justify-end text-right max-sm:hidden sm:flex">
-                    <Deadline app={app} />
-                  </span>
-                  <ActionMenuButton actions={actions} label={`More for ${app.title}`} className="shrink-0" />
-                </li>
-              </ActionContextMenu>
-            )
-          })}
-        </ul>
+        <>
+        {list.isError ? (
+          <p role="alert" className="shrink-0 px-4 pt-3 text-callout text-ink-secondary md:px-5">
+            Your deadlines didn't load.{" "}
+            <button type="button" onClick={() => void list.refetch()} className="cursor-pointer font-semibold text-link hover:underline">Try again</button>
+          </p>
+        ) : null}
+        <div className="flex min-h-0 flex-1">
+          {list.isPending ? <Loading view={view} /> : !apps.length && view !== "calendar" ? (
+            <Centred title="Nothing matches" action={<Button onClick={() => clear(["q", "status", "due", "kind"])}>Clear filters</Button>} />
+          ) : view === "board" ? (
+            <Board columns={boardColumns(apps, boardBy, today, status, empties === "on")} by={boardBy} {...views} />
+          ) : (
+            <div className="nice-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pb-6 md:pb-24">
+              {view === "list" ? <Rows groups={groupApplications(apps, listBy, today)} {...views} /> : <DeadlineCalendar apps={apps} today={today} {...views} />}
+            </div>
+          )}
+          {shownDetail ? (
+            <aside aria-label="Selected application" className="nice-scroll min-h-0 w-[25rem] shrink-0 overflow-y-auto overscroll-contain border-l border-separator pb-24">
+              <Detail id={shownDetail} onClose={drawer.close} />
+            </aside>
+          ) : null}
+        </div>
+        </>
       )}
 
-      <ApplicationSheet id={drawer.id} onClose={drawer.close} />
+      <ApplicationSheet id={split ? null : drawer.id} onClose={drawer.close} />
+      <RemoveApplicationDialog app={removing} onClose={() => setRemoving(null)} onRemoved={() => removing?.id === drawer.id && drawer.close()} />
       <AddDialog open={adding} onClose={() => setAdding(false)} />
     </div>
-    </div>
   )
 }
 
-const DRAG_TYPE = "application/x-blesser-application"
-
-function Board({
-  apps,
-  onOpen,
-  onMove,
-  actionsFor,
-}: {
-  apps: Application[]
-  onOpen: (app: Application) => void
-  onMove: (app: Application, status: Status) => void
-  actionsFor: (app: Application) => MenuAction[]
-}) {
-  const [dragging, setDragging] = React.useState<Application | null>(null)
-  const [over, setOver] = React.useState<string | null>(null)
-  const drop = (status: Status) => (e: React.DragEvent) => {
-    e.preventDefault()
-    const id = e.dataTransfer.getData(DRAG_TYPE)
-    const app = apps.find((a) => a.id === id)
-    if (app) onMove(app, status)
-    setDragging(null)
-    setOver(null)
-  }
-  const target = (key: string) => ({
-    onDragOver: (e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes(DRAG_TYPE)) return
-      e.preventDefault()
-      e.dataTransfer.dropEffect = "move"
-      if (over !== key) setOver(key)
-    },
-    onDragLeave: (e: React.DragEvent) => {
-      if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver((o) => (o === key ? null : o))
-    },
-  })
-
-  const pan = React.useRef<{ x: number; left: number } | null>(null)
-  const startPan = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "mouse" || e.button !== 0 || (e.target as HTMLElement).closest("[draggable=true], button, a, input, textarea, [role=menuitem]")) return
-    pan.current = { x: e.clientX, left: e.currentTarget.scrollLeft }
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }
-  const movePan = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (pan.current) e.currentTarget.scrollLeft = pan.current.left - (e.clientX - pan.current.x)
-  }
-  const endPan = () => { pan.current = null }
-
+function Loading({ view }: { view: View }) {
   return (
-    <div
-      onPointerDown={startPan}
-      onPointerMove={movePan}
-      onPointerUp={endPan}
-      onPointerCancel={endPan}
-      className="nice-scroll -mx-4 min-h-0 flex-1 cursor-grab overflow-x-auto px-4 pb-2 active:cursor-grabbing sm:-mx-8 sm:px-8"
-    >
-      <div className="grid h-full snap-x snap-mandatory auto-cols-[minmax(248px,85vw)] grid-flow-col grid-rows-[minmax(0,1fr)] gap-3 sm:auto-cols-[minmax(232px,1fr)]">
-        {COLUMNS.map((col) => {
-          const items = apps.filter((a) => col.statuses.includes(a.status))
-          const decision = col.id === "decision"
-          return (
-            <section
-              key={col.id}
-              aria-label={col.label}
-              {...(decision ? {} : { ...target(col.id), onDrop: drop(col.statuses[0]) })}
-              className={cn(
-                "flex min-h-0 snap-start flex-col gap-2 rounded-lg bg-surface-sunk p-2 transition-[box-shadow,background-color] duration-150",
-                over === col.id && "bg-forest-soft/60 shadow-[inset_0_0_0_1.5px_var(--forest)]",
-              )}
-            >
-              <h2 className="flex items-center gap-2 px-1.5 pt-1 pb-0.5 text-footnote font-semibold text-ink">
-                <span aria-hidden="true" className={cn("size-2 rounded-full", col.dot)} />
-                {col.label}
-                <span className="ml-auto text-ink-tertiary tabular-nums">{items.length}</span>
-              </h2>
-              <div className="nice-scroll scroll-on-hover flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain">
-              {decision && dragging ? (
-                <div className="grid grid-cols-2 gap-2">
-                  {(["accepted", "rejected"] as const).map((status) => (
-                    <div
-                      key={status}
-                      {...target(status)}
-                      onDrop={drop(status)}
-                      className={cn(
-                        "bl-enter grid h-16 place-items-center rounded-md border border-dashed border-input-border-hover text-center text-footnote text-ink-secondary transition-colors",
-                        over === status && (status === "accepted" ? "border-bloom bg-bloom-soft text-bloom-ink" : "border-control-border bg-surface"),
-                      )}
-                    >
-                      {STATUS_LABEL[status]}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-              {items.map((app, i) => (
-                <BoardTile
-                  key={app.id}
-                  app={app}
-                  index={i}
-                  actions={actionsFor(app)}
-                  dragging={dragging?.id === app.id}
-                  onOpen={() => onOpen(app)}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData(DRAG_TYPE, app.id)
-                    e.dataTransfer.effectAllowed = "move"
-                    setDragging(app)
-                  }}
-                  onDragEnd={() => {
-                    setDragging(null)
-                    setOver(null)
-                  }}
-                />
-              ))}
-              {items.length === 0 && !(decision && dragging) ? (
-                <p className="grid flex-1 place-items-center rounded-md border border-dashed border-input-border px-3 py-6 text-center text-footnote text-ink-tertiary">
-                  Drag an application here
-                </p>
-              ) : null}
-              </div>
-            </section>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
-function BoardTile({
-  app,
-  index,
-  actions,
-  dragging,
-  onOpen,
-  onDragStart,
-  onDragEnd,
-}: {
-  app: Application
-  index: number
-  actions: MenuAction[]
-  dragging: boolean
-  onOpen: () => void
-  onDragStart: (e: React.DragEvent) => void
-  onDragEnd: () => void
-}) {
-  const total = app.requirements.length
-  const done = app.requirements.filter((r) => r.done).length
-  const outcome = app.status === "accepted" || app.status === "rejected"
-  return (
-    <ActionContextMenu actions={actions}>
-      <article
-        draggable
-        onDragStart={onDragStart}
-        onDragEnd={onDragEnd}
-        style={{ "--i": index } as React.CSSProperties}
-        className={cn(
-          "bl-enter group flex cursor-grab flex-col gap-2 rounded-md bg-surface p-3 shadow-elevation-1 transition-[box-shadow,opacity,transform] duration-150 active:cursor-grabbing data-[state=open]:shadow-elevation-2",
-          app.status === "accepted" && "bg-bloom-soft",
-          dragging && "opacity-50",
-        )}
-      >
-        <div className="flex items-start gap-1">
-          <button type="button" onClick={onOpen} className="min-w-0 flex-1 cursor-pointer text-left">
-            {app.organization ? <span className="block truncate text-caption text-ink-tertiary">{app.organization}</span> : null}
-            <span className="line-clamp-2 text-callout font-semibold text-ink group-hover:text-link">{app.title}</span>
-          </button>
-          <ActionMenuButton actions={actions} label={`More for ${app.title}`} className="-mt-1 -mr-1.5 size-7 shrink-0 opacity-100 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100" />
+    <div className="min-w-0 flex-1 overflow-hidden px-4 pt-4 md:px-5" aria-busy="true">
+      <span className="sr-only" role="status">Loading applications</span>
+      {view === "board" ? (
+        <div className="flex gap-4">
+          {Array.from({ length: 5 }, (_, i) => (
+            <div key={i} className="w-full shrink-0 space-y-2.5 md:w-auto md:min-w-68 md:flex-1">
+              <Skeleton className="h-7 w-24 rounded-full" />
+              {Array.from({ length: 3 - (i % 3) }, (_, j) => <Skeleton key={j} className="h-28 w-full rounded-lg" />)}
+            </div>
+          ))}
         </div>
-        {outcome ? (
-          <span className={cn("text-footnote", app.status === "accepted" ? "font-semibold text-bloom-ink" : "text-ink-secondary")}>
-            {app.status === "accepted" ? "Accepted. Congratulations!" : "Not this time"}
-          </span>
-        ) : (
-          <div className="flex items-center gap-3">
-            <Deadline app={app} className="mr-auto" />
-            {total ? (
-              <span className="flex items-center gap-1.5 text-caption text-ink-tertiary tabular-nums" aria-label={`${done} of ${total} ready`}>
-                <span aria-hidden="true" className="h-1 w-10 overflow-hidden rounded-full bg-surface-sunk">
-                  <span className="block h-full rounded-full bg-forest transition-[width] duration-300" style={{ width: `${(100 * done) / total}%` }} />
-                </span>
-                {done}/{total}
-              </span>
-            ) : null}
-          </div>
-        )}
-      </article>
-    </ActionContextMenu>
+      ) : view === "calendar" ? <Skeleton className="h-[70dvh] w-full rounded-lg" /> : (
+        <div className="space-y-6">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="flex gap-3.5">
+              <Skeleton className="size-13 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1 space-y-2.5 pt-1"><Skeleton className="h-4 w-3/5" /><Skeleton className="h-3.5 w-1/4" /></div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
+}
+
+function ViewSkeleton() {
+  return (
+    <div aria-busy="true">
+      <span className="sr-only" role="status">Loading application</span>
+      <Skeleton className="h-52 w-full rounded-none" />
+      <SkeletonStack className="space-y-3 p-5" blocks={["h-9 w-32", "h-5 w-1/3", "h-4 w-full", "h-4 w-2/3"]} />
+    </div>
+  )
+}
+
+function Detail({ id, onClose }: { id: string; onClose: () => void }) {
+  const detail = useApplication(id)
+  if (detail.data) return <ApplicationView key={id} app={detail.data} title={(props) => <h2 {...props} />} onClose={onClose} onRemoved={onClose} />
+  if (detail.isError)
+    return (
+      <div className="p-5">
+        <ErrorState compact title="That application didn't load" onRetry={() => void detail.refetch()} action={<Button size="sm" variant="quiet" onClick={onClose}>Close</Button>} />
+      </div>
+    )
+  return <ViewSkeleton />
 }
 
 export function ApplicationSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
-  const { remove } = useApplicationMutations()
   const detail = useApplication(id ?? undefined)
   const phone = useIsMobile()
   // Keep the last record while the sheet animates out.
@@ -427,87 +272,22 @@ export function ApplicationSheet({ id, onClose }: { id: string | null; onClose: 
   const current = id ? detail.data : undefined
   if (current && current !== shown) setShown(current)
   const app = current ?? (id ? null : shown)
-  const failed = !!id && detail.isError
-
   return (
     <Sheet open={!!id} onOpenChange={(open) => !open && onClose()}>
       {id || shown ? (
-        <SheetContent side={phone ? "bottom" : "right"} className="gap-0 max-sm:h-[92dvh] sm:w-full sm:max-w-xl">
-          {app ? (
-            <>
-              <SheetHeader className="border-b border-separator p-5 pr-14">
-                <SheetTitle>{app.title}</SheetTitle>
-                <SheetDescription>
-                  {[app.organization, app.kind].filter(Boolean).join(", ")}
-                </SheetDescription>
-              </SheetHeader>
-              <div className="min-h-0 flex-1 overflow-y-auto p-5">
-                <ApplicationDetail key={app.id} app={app} />
-              </div>
-              <SheetFooter className="mt-0 flex-row flex-wrap items-center justify-end border-t border-separator p-4 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
-                <Button
-                  size="sm"
-                  variant="quiet"
-                  className="mr-auto text-critical hover:bg-critical-soft"
-                  onClick={() =>
-                    remove.mutate(app.id, {
-                      onSuccess: () => {
-                        toastSuccess("Removed from your applications")
-                        onClose()
-                      },
-                      onError: (err) => toastError(err, "Couldn't remove it"),
-                    })
-                  }
-                  icon={<Trash2 />}
-                >
-                  Remove
-                </Button>
-                {app.link ? (
-                  <a href={app.link} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: "sm", variant: "secondary" })}>
-                    Open <ArrowUpRight />
-                  </a>
-                ) : null}
-                <Link to={`/applications/${encodeURIComponent(app.id)}`} className={buttonVariants({ size: "sm", variant: "quiet" })}>
-                  Open full page
-                </Link>
-                <Button size="sm" variant="primary" onClick={onClose}>
-                  Done
-                </Button>
-              </SheetFooter>
-            </>
-          ) : (
-            <>
-              <SheetHeader className="border-b border-separator p-5 pr-14">
+        <SheetContent side={phone ? "bottom" : "right"} aria-describedby={undefined} className="gap-0 overflow-hidden max-sm:h-[92dvh] sm:w-full sm:max-w-xl">
+          <div className="nice-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+            {app ? (
+              <ApplicationView key={app.id} inset app={app} title={(props) => <SheetTitle {...props} />} onRemoved={onClose} />
+            ) : (
+              <>
                 <SheetTitle className="sr-only">Application</SheetTitle>
-                <SheetDescription className="sr-only">
-                  {failed ? "Couldn't load application details" : "Loading application details"}
-                </SheetDescription>
-                {failed ? null : (
-                  <>
-                    <Skeleton className="h-6 w-2/3" />
-                    <Skeleton className="mt-2 h-4 w-1/3" />
-                  </>
-                )}
-              </SheetHeader>
-              <div className="min-h-0 flex-1 overflow-y-auto p-5" aria-busy={failed ? undefined : true}>
-                {failed ? (
-                  <ErrorState
-                    compact
-                    title="That application didn't load"
-                    description="Check your connection and try again."
-                    onRetry={() => void detail.refetch()}
-                  />
-                ) : (
-                  <SkeletonStack
-                    role="status"
-                    aria-label="Loading application details"
-                    className="space-y-3"
-                    blocks={["h-6 w-1/3", "h-9 w-full", "h-4 w-2/3", "h-4 w-1/2", "h-28 w-full"]}
-                  />
-                )}
-              </div>
-            </>
-          )}
+                {detail.isError ? (
+                  <div className="p-5 pt-16"><ErrorState compact title="That application didn't load" onRetry={() => void detail.refetch()} /></div>
+                ) : <ViewSkeleton />}
+              </>
+            )}
+          </div>
         </SheetContent>
       ) : null}
     </Sheet>
@@ -529,6 +309,7 @@ function AddDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
               { title: form.title.trim(), organization: form.organization.trim(), link: form.link.trim(), deadline: form.deadline },
               {
                 onSuccess: () => {
+                  toastSuccess("Added to your applications")
                   setForm({ title: "", organization: "", link: "", deadline: "" })
                   onClose()
                 },
@@ -539,7 +320,6 @@ function AddDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
         >
           <DialogHeader>
             <DialogTitle>Add an application</DialogTitle>
-            <DialogDescription>For something that isn't in the catalogue.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-3">
             <Field label="Name">
@@ -552,7 +332,7 @@ function AddDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
               <Input type="url" value={form.link} onChange={(e) => set("link", e.target.value)} placeholder="https://" />
             </Field>
             <Field label="Deadline">
-              <Input type="date" value={form.deadline} onChange={(e) => set("deadline", e.target.value)} />
+              <DateField value={form.deadline} onChange={(v) => set("deadline", v)} />
             </Field>
           </DialogBody>
           <DialogFooter>

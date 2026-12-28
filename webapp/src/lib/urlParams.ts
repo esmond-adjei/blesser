@@ -40,7 +40,8 @@ export function useUrlParam(key: string, initial = ""): [string, (next: string) 
  * `/:id`; the param never navigates away from the listing. */
 export function useDrawerParam(key = "open"): {
   id: string | null
-  open: (id: string) => void
+  /** `replace` swaps the selection without a new history entry. */
+  open: (id: string, replace?: boolean) => void
   close: () => void
 } {
   const navigate = useNavigate()
@@ -49,11 +50,11 @@ export function useDrawerParam(key = "open"): {
   const id = searchParams.get(key) || null
 
   const open = React.useCallback(
-    (next: string) => {
+    (next: string, replace = false) => {
       if (searchParams.get(key) === next) return
       const search = new URLSearchParams(searchParams)
       search.set(key, next)
-      navigate({ pathname, search: search.toString() })
+      navigate({ pathname, search: search.toString() }, { replace })
     },
     [key, navigate, pathname, searchParams],
   )

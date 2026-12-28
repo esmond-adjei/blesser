@@ -1,79 +1,66 @@
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription } from "../ui/alert-dialog"
-import { Checkbox } from "../ui/checkbox"
-import { Select as NativeSelect } from "@blesser/ui"
+import { Combobox } from "../ui/combobox"
+import { DateField, MonthField } from "../ui/date-field"
+import { Select, type Option } from "../ui/select"
 import * as React from "react"
-import { Eye, EyeOff, Plus, Trash2, X } from "lucide-react"
+import { ChevronDown, Plus, Trash2, X } from "lucide-react"
+import { toast } from "sonner"
 import { Button, Field, Textarea, cn } from "@blesser/ui"
-import { completenessLabel } from "../../lib/kit"
-import { SettingsGroup } from "../settings/controls"
+import { Switch } from "../settings/controls"
 import { DialogBody, DialogHeader } from "../ui/dialog"
 
-export function CompletenessMeter({ value, hint, className }: { value: number; hint?: string | null; className?: string }) {
-  const n = Math.round(Math.min(100, Math.max(0, value || 0)))
-  const id = React.useId()
-  return (
-    <div className={cn("min-w-0", className)}>
-      <div className="flex items-baseline justify-between gap-3">
-        <p id={id} className="text-footnote font-semibold text-ink">{completenessLabel(n)}</p>
-        <p className="text-footnote text-ink-secondary tabular-nums">{n}%</p>
-      </div>
-      <div
-        role="meter"
-        aria-labelledby={id}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={n}
-        aria-valuetext={`${n}% complete`}
-        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-sunk"
-      >
-        <div className="h-full rounded-full bg-forest transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${n}%` }} />
-      </div>
-      {hint ? <p className="mt-2 text-footnote text-ink-secondary">{hint}</p> : null}
-    </div>
-  )
-}
-
 export function FormGrid({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("grid gap-4 px-4 py-4 sm:grid-cols-2 sm:px-5", className)}>{children}</div>
+  return <div className={cn("grid gap-x-5 gap-y-4 sm:grid-cols-2", className)}>{children}</div>
 }
 
-type TextProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "children"> & {
+type TextProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "children" | "size"> & {
   label: string
   value: string | number | null | undefined
   onChange: (value: string) => void
-  hint?: React.ReactNode
+  error?: string
   wide?: boolean
+  /** Offered while typing; anything else can still be typed. */
+  suggestions?: Option[]
+  /** A date of birth. */
+  birth?: boolean
 }
 
-export function TextField({ label, value, onChange, hint, wide, className, ...input }: TextProps) {
+export function TextField({ label, value, onChange, error, wide, className, type, suggestions, birth, ...input }: TextProps) {
+  const box = cn(wide && "sm:col-span-2", className)
+  if (type === "date" || type === "month" || suggestions) {
+    const props = { ...input, label, value: String(value ?? ""), onChange }
+    return (
+      <Field label={label} error={error} className={box}>
+        {suggestions ? <Combobox {...props} options={suggestions} /> : type === "month" ? <MonthField {...props} /> : <DateField {...props} birth={birth} />}
+      </Field>
+    )
+  }
   return (
     <Field
       label={label}
-      hint={hint}
+      error={error}
+      type={type}
       value={value ?? ""}
       onChange={(e) => onChange(e.target.value)}
-      className={cn(wide && "sm:col-span-2", className)}
+      className={box}
+      {...(input.inputMode === "url" ? { autoCapitalize: "none", autoCorrect: "off", spellCheck: false } : null)}
       {...input}
     />
   )
 }
 
-export function TextAreaField({ label, value, onChange, hint, rows = 4, maxLength, placeholder, counter }: {
+export function TextAreaField({ label, value, onChange, rows = 4, maxLength, placeholder, counter }: {
   label: string
   value: string
   onChange: (value: string) => void
-  hint?: React.ReactNode
   rows?: number
   maxLength?: number
   placeholder?: string
   counter?: boolean
 }) {
   const note = counter && maxLength ? (
-    <span className="flex justify-between gap-3">
-      <span>{hint}</span>
-      <span className={cn("shrink-0 tabular-nums", value.length > maxLength * 0.9 && "text-caution")}>{value.length} / {maxLength}</span>
-    </span>
-  ) : hint
+    <span className={cn("block text-right tabular-nums", value.length > maxLength * 0.9 && "text-caution")}>{value.length} / {maxLength}</span>
+  ) : undefined
   return (
     <Field label={label} hint={note} className="sm:col-span-2">
       <Textarea value={value} onChange={(e) => onChange(e.target.value)} rows={rows} maxLength={maxLength} placeholder={placeholder} className="min-h-0 text-callout" />
@@ -81,98 +68,171 @@ export function TextAreaField({ label, value, onChange, hint, rows = 4, maxLengt
   )
 }
 
-export function SelectField({ label, value, onChange, options, hint, placeholder }: {
+export function SelectField({ label, value, onChange, options, placeholder, disabled, className }: {
   label: string
   value: string
   onChange: (value: string) => void
   options: { value: string; label: string }[]
-  hint?: React.ReactNode
   placeholder?: string
+  disabled?: boolean
+  className?: string
 }) {
   return (
-    <Field label={label} hint={hint}>
-      <NativeSelect
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="select-chevron h-control-md w-full min-w-0 cursor-pointer appearance-none rounded-sm border border-input-border bg-surface px-3.5 pr-10 text-body text-ink outline-none transition-[border-color,box-shadow] duration-150 hover:border-input-border-hover"
-      >
-        {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-      </NativeSelect>
+    <Field label={label} className={className}>
+      <Select disabled={disabled} value={value} onChange={onChange} options={placeholder !== undefined ? [{ value: "", label: placeholder }, ...options] : options} />
     </Field>
   )
 }
 
-export function CheckField({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (v: boolean) => void; hint?: string }) {
+export function CheckField({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-start gap-2.5 self-end py-1">
-      <Checkbox checked={checked} onCheckedChange={(value) => onChange(value === true)} className="mt-0.5" />
-      <span className="min-w-0">
-        <span className="block text-callout font-medium text-ink">{label}</span>
-        {hint ? <span className="block text-footnote text-ink-secondary">{hint}</span> : null}
-      </span>
-    </label>
+    <div className="flex min-h-control-md items-center gap-3 self-end">
+      <Switch checked={checked} onChange={onChange} label={label} />
+      <span aria-hidden="true" className="min-w-0 text-callout font-medium text-ink">{label}</span>
+    </div>
   )
 }
 
-/** A list of like entries inside a settings-style group: one card row each, remove per row, add at the foot. */
-export function Repeatable<T>({ items, onChange, make, noun, title, render, empty }: {
+/** Fields few forms ask for, behind a button that names them. Open from the start when one is filled. */
+export function More({ label, filled, children }: { label: string; filled: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = React.useState(filled)
+  const box = React.useRef<HTMLDivElement>(null)
+  if (!open)
+    return (
+      <Button
+        variant="quiet"
+        icon={<Plus />}
+        className="-ml-[19px] h-auto min-h-control-md max-w-full py-1.5 text-left whitespace-normal text-link"
+        onClick={() => {
+          setOpen(true)
+          requestAnimationFrame(() => box.current?.querySelector<HTMLElement>("input, textarea, button")?.focus())
+        }}
+      >
+        {label}
+      </Button>
+    )
+  return <div ref={box}><FormGrid>{children}</FormGrid></div>
+}
+
+/**
+ * Like entries, one open at a time. With `starter`, an empty list shows a blank entry that counts once something is typed.
+ * `compact` lays short entries out as one line each.
+ */
+export function Repeatable<T>({ items, onChange, make, noun, title, detail, render, starter, compact }: {
   items: T[]
   onChange: (items: T[]) => void
   make: () => T
   noun: string
   title: (item: T, index: number) => string
+  detail?: (item: T) => string
   render: (item: T, set: (patch: Partial<T>) => void, index: number) => React.ReactNode
-  empty?: string
+  starter?: boolean
+  compact?: boolean
 }) {
   const listRef = React.useRef<HTMLDivElement | null>(null)
-  const add = () => {
-    onChange([...items, make()])
-    requestAnimationFrame(() => {
-      const blocks = listRef.current?.querySelectorAll<HTMLElement>("[data-entry]")
-      blocks?.[blocks.length - 1]?.querySelector<HTMLElement>("input, textarea, select")?.focus()
+  const addRef = React.useRef<HTMLButtonElement | null>(null)
+  const id = React.useId()
+  const [open, setOpen] = React.useState<number | null>(items.length ? null : 0)
+  // The first entry has no header until there is a second, so nothing jumps while it is typed.
+  const [starting, setStarting] = React.useState(!!starter && !items.length)
+  const bare = starting && items.length <= 1
+  const latest = React.useRef({ items, onChange })
+  React.useLayoutEffect(() => {
+    latest.current = { items, onChange }
+  })
+  const undoToast = React.useRef<string | number | undefined>(undefined)
+  React.useEffect(() => () => void (undoToast.current !== undefined && toast.dismiss(undoToast.current)), [])
+  const shown = items.length || !starter ? items : [make()]
+
+  const remove = (index: number) => {
+    const item = items[index]
+    onChange(items.filter((_, j) => j !== index))
+    setOpen(items.length === 1 ? 0 : null)
+    setStarting(!!starter && items.length === 1)
+    requestAnimationFrame(() => (addRef.current ?? listRef.current?.querySelector<HTMLElement>("input"))?.focus())
+    if (JSON.stringify(item) === JSON.stringify(make())) return
+    undoToast.current = toast.success(`${title(item, index)} removed`, {
+      duration: 8000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          const now = latest.current
+          now.onChange([...now.items.slice(0, index), item, ...now.items.slice(index)])
+          setStarting(false)
+          setOpen(null)
+        },
+      },
     })
   }
+  const add = () => {
+    onChange([...items, make()])
+    setStarting(false)
+    setOpen(items.length)
+    requestAnimationFrame(() => {
+      const blocks = listRef.current?.querySelectorAll<HTMLElement>("[data-entry]")
+      blocks?.[blocks.length - 1]?.querySelector<HTMLElement>("input, textarea")?.focus()
+    })
+  }
+  const fields = (item: T, i: number) => render(item, (patch) => onChange(shown.map((x, j) => (j === i ? { ...x, ...patch } : x))), i)
+  const removeButton = (heading: string, i: number) =>
+    items.length ? (
+      <Button variant="quiet" icon={<Trash2 />} aria-label={`Remove ${heading}`} data-tooltip="Remove" className="text-ink-secondary hover:bg-critical-soft hover:text-critical" onClick={() => remove(i)} />
+    ) : null
+
   return (
-    <div ref={listRef} className="divide-y divide-separator">
-      {items.length === 0 && empty ? <p className="px-4 py-4 text-footnote text-ink-secondary sm:px-5">{empty}</p> : null}
-      {items.map((item, i) => {
-        const heading = title(item, i)
-        return (
-          <div key={i} data-entry className="min-w-0">
-            <div className="flex items-center justify-between gap-3 px-4 pt-3 sm:px-5">
-              <p className="min-w-0 truncate text-footnote font-semibold text-ink-secondary">{heading}</p>
-              <Button
-                size="sm"
-                variant="quiet"
-                icon={<Trash2 />}
-                aria-label={`Remove ${heading}`}
-                className="size-8 text-ink-tertiary hover:text-critical [&_svg]:size-4"
-                onClick={() => onChange(items.filter((_, j) => j !== i))}
-              />
+    <div ref={listRef}>
+      <div className={compact ? "space-y-3" : cn(items.length > 0 && !bare && "divide-y divide-separator border-y border-separator")}>
+        {shown.map((item, i) => {
+          const heading = title(item, i)
+          if (compact)
+            return (
+              <div key={i} data-entry className="flex items-end gap-2">
+                <div className={cn("grid min-w-0 flex-1 grid-cols-2 gap-2 sm:gap-x-5", i > 0 && "[&_label]:sr-only")}>{fields(item, i)}</div>
+                {removeButton(heading, i)}
+              </div>
+            )
+          const on = bare || open === i
+          const more = detail?.(item)
+          return (
+            <div key={i} data-entry>
+              {bare ? null : <button
+                type="button"
+                aria-expanded={on}
+                aria-controls={`${id}-${i}`}
+                onClick={() => setOpen(on ? null : i)}
+                className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-sm py-3 text-left focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-callout font-semibold text-ink wrap-anywhere">{heading}</span>
+                  {more ? <span className="block text-footnote text-ink-secondary wrap-anywhere">{more}</span> : null}
+                </span>
+                <ChevronDown aria-hidden="true" className={cn("size-[18px] shrink-0 text-ink-secondary transition-transform duration-160 motion-reduce:transition-none", on && "rotate-180")} />
+              </button>}
+              {on ? (
+                <div id={`${id}-${i}`} className={bare ? undefined : "pt-1 pb-5"}>
+                  <FormGrid>{fields(item, i)}</FormGrid>
+                  {items.length ? <div className="mt-3 flex justify-end">{removeButton(heading, i)}</div> : null}
+                </div>
+              ) : null}
             </div>
-            <FormGrid className="pt-2">{render(item, (patch) => onChange(items.map((x, j) => (j === i ? { ...x, ...patch } : x))), i)}</FormGrid>
-          </div>
-        )
-      })}
-      <div className="px-4 py-2.5 sm:px-5">
-        <Button size="sm" variant="quiet" icon={<Plus />} onClick={add} className="-ml-2 text-link [&_svg]:size-4">
+          )
+        })}
+      </div>
+      {items.length || !starter ? (
+        <Button ref={addRef} variant="secondary" icon={<Plus />} onClick={add} className={cn(items.length > 0 && "mt-4")}>
           Add {noun}
         </Button>
-      </div>
+      ) : null}
     </div>
   )
 }
 
 /** Chips with a text box: Enter or comma adds, Backspace on empty removes the last. */
-export function TagInput({ label, values, onChange, placeholder, hint, className }: {
+export function TagInput({ label, values, onChange, placeholder, className }: {
   label: string
   values: string[]
   onChange: (values: string[]) => void
   placeholder?: string
-  hint?: string
   className?: string
 }) {
   const [text, setText] = React.useState("")
@@ -187,13 +247,13 @@ export function TagInput({ label, values, onChange, placeholder, hint, className
       <label htmlFor={id} className="text-sm leading-5 font-semibold text-ink">{label}</label>
       <div className="flex min-h-control-md flex-wrap items-center gap-1.5 rounded-sm border border-input-border bg-surface px-2 py-1.5 transition-[border-color,box-shadow] duration-150 hover:border-input-border-hover">
         {values.map((v) => (
-          <span key={v} className="inline-flex h-6 max-w-full items-center gap-1 rounded-full bg-surface-sunk pr-1 pl-2.5 text-footnote text-ink">
+          <span key={v} className="inline-flex h-7 max-w-full items-center gap-1 rounded-full bg-surface-sunk pr-0.5 pl-2.5 text-footnote text-ink">
             <span className="truncate">{v}</span>
             <button
               type="button"
               aria-label={`Remove ${v}`}
               onClick={() => onChange(values.filter((x) => x !== v))}
-              className="grid size-4 cursor-pointer place-items-center rounded-full text-ink-tertiary hover:bg-separator hover:text-ink"
+              className="relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-full after:absolute after:-inset-1 pointer-fine:after:hidden text-ink-tertiary hover:bg-separator hover:text-ink"
             >
               <X className="size-3" />
             </button>
@@ -213,60 +273,53 @@ export function TagInput({ label, values, onChange, placeholder, hint, className
           }}
           onBlur={() => commit()}
           placeholder={values.length ? undefined : placeholder}
-          aria-describedby={hint ? `${id}-hint` : undefined}
           className="h-7 min-w-24 flex-1 bg-transparent px-1 text-callout text-ink outline-none placeholder:text-ink-tertiary"
         />
       </div>
-      {hint ? <span id={`${id}-hint`} className="text-footnote text-ink-secondary">{hint}</span> : null}
     </div>
   )
 }
 
 /** Shows a masked value until the member asks to see it; editing needs the plain value first. */
-export function SecretField({ label, value, masked, revealed, onReveal, onHide, onChange, busy, hint, type = "text" }: {
+export function SecretField({ label, value, masked, revealed, onReveal, onChange, busy, type = "text" }: {
   label: string
   value: string
   masked: string
   revealed: boolean
   onReveal: () => void
-  onHide: () => void
   onChange: (value: string) => void
   busy?: boolean
-  hint?: string
   type?: "text" | "date"
 }) {
   const id = React.useId()
+  const entered = React.useRef(false)
+  const date = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (revealed && entered.current) date.current?.querySelector("input")?.focus()
+    entered.current = false
+  }, [revealed])
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={id} className="text-sm leading-5 font-semibold text-ink">{label}</label>
-      <div className="flex gap-2">
-        <input
-          id={id}
-          type={revealed ? type : "text"}
-          value={revealed ? value : masked}
-          readOnly={!revealed}
-          onChange={(e) => onChange(e.target.value)}
-          onFocus={() => !revealed && !busy && onReveal()}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={revealed ? undefined : "Not added"}
-          aria-describedby={hint ? `${id}-hint` : undefined}
-          className={cn(
-            "h-control-md w-full min-w-0 rounded-sm border border-input-border bg-surface px-3.5 font-mono text-callout text-ink placeholder:font-sans placeholder:text-ink-tertiary outline-none transition-[border-color,box-shadow] duration-150 hover:border-input-border-hover",
-            !revealed && "bg-surface-sunk text-ink-secondary",
-          )}
-        />
-        <Button
-          size="md"
-          variant="secondary"
-          icon={revealed ? <EyeOff /> : <Eye />}
-          aria-label={revealed ? `Hide ${label}` : `Show ${label}`}
-          disabled={busy}
-          onClick={revealed ? onHide : onReveal}
-          className="[&_svg]:size-4"
-        />
-      </div>
-      {hint ? <span id={`${id}-hint`} className="text-footnote text-ink-secondary">{hint}</span> : null}
+      {revealed && type === "date" ? <div ref={date}><DateField id={id} label={label} value={value} onChange={onChange} /></div> : <input
+        id={id}
+        type="text"
+        value={revealed ? value : masked}
+        readOnly={!revealed}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={() => {
+          if (revealed || busy) return
+          entered.current = true
+          onReveal()
+        }}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={revealed ? undefined : "Not added"}
+        className={cn(
+          "h-control-md w-full min-w-0 rounded-sm border border-input-border bg-surface px-3.5 font-mono text-callout text-ink placeholder:font-sans placeholder:text-ink-tertiary outline-none transition-[border-color,box-shadow] duration-150 hover:border-input-border-hover",
+          !revealed && "bg-surface-sunk text-ink-secondary",
+        )}
+      />}
     </div>
   )
 }
@@ -311,57 +364,5 @@ export function ConfirmDialog({ open, onOpenChange, title, description, confirm,
         </DialogBody>
       </AlertDialogContent>
     </AlertDialog>
-  )
-}
-
-export function KitSkeleton({ rows = 3 }: { rows?: number }) {
-  return (
-    <div className="space-y-3" aria-busy="true" aria-label="Loading">
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="h-24 animate-pulse rounded-lg bg-surface-sunk motion-reduce:animate-none" />
-      ))}
-    </div>
-  )
-}
-
-export function KitGroup({ id, title, description, children }: { id: string; title: string; description?: string; children: React.ReactNode }) {
-  return (
-    <div id={id} className="scroll-mt-6">
-      <SettingsGroup title={title} description={description}>
-        <div className="min-w-0">{children}</div>
-      </SettingsGroup>
-    </div>
-  )
-}
-
-/** The wide-screen rail: completeness, then jump links to each group. */
-export function KitRail({ label, completeness, hint, sections }: { label: string; completeness: number; hint: string | null; sections: readonly { id: string; label: string }[] }) {
-  return (
-    <aside className="hidden lg:block">
-      <div className="sticky top-10 space-y-5">
-        <div className="rounded-lg border border-separator bg-surface p-4">
-          <CompletenessMeter value={completeness} hint={hint} />
-        </div>
-        <nav aria-label={label}>
-          <ul className="space-y-0.5">
-            {sections.map((s) => (
-              <li key={s.id}>
-                <a href={`#${s.id}`} className="flex h-8 items-center rounded-sm px-2.5 text-footnote font-medium text-ink-secondary transition-colors duration-160 hover:bg-highlight hover:text-ink">
-                  {s.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </div>
-    </aside>
-  )
-}
-
-export function KitMeterCard({ completeness, hint }: { completeness: number; hint: string | null }) {
-  return (
-    <div className="rounded-lg border border-separator bg-surface p-4 sm:px-5 lg:hidden">
-      <CompletenessMeter value={completeness} hint={hint} />
-    </div>
   )
 }

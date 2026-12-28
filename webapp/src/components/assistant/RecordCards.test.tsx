@@ -28,7 +28,7 @@ describe("scan limit card", () => {
   it("says when the next scan frees up", () => {
     const html = render(notice(23))
     expect(html).toContain("No scans left this hour")
-    expect(html).toMatch(/Your next scan frees up at .+, in 2[34] min\./)
+    expect(html).toMatch(/Next scan (tomorrow )?at .+, in 2[34] min/)
     expect(html).toContain("View scans")
     expect(html).not.toContain('aria-label="Records"')
   })

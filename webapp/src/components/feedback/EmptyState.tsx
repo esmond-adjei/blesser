@@ -4,25 +4,27 @@ import { Button, Sunrise, cn } from "@blesser/ui"
 
 type Props = {
   title: string
-  description: string
+  description?: string
   action?: React.ReactNode
   compact?: boolean
+  /** "h1" when this is the whole page. */
+  heading?: "h1" | "h2"
   className?: string
 }
 
-function Panel({ title, description, action, compact, className, error }: Props & { error?: boolean }) {
+function Panel({ title, description, action, compact, heading: Heading = "h2", className, error }: Props & { error?: boolean }) {
   return (
     <div
       role={error ? "alert" : undefined}
       className={cn(
-        "flex flex-col items-center gap-1 rounded-lg border border-separator bg-surface px-6 text-center",
+        "flex flex-col items-center gap-1 px-6 text-center",
         compact ? "py-5" : "py-10",
         className,
       )}
     >
       {error || compact ? null : <Sunrise className="mb-2" />}
-      <h2 className="text-headline text-ink">{title}</h2>
-      <p className="max-w-md text-footnote text-ink-secondary">{description}</p>
+      <Heading className={compact ? "text-headline text-ink" : "text-title-3 text-ink"}>{title}</Heading>
+      {description ? <p className="max-w-md text-callout font-normal text-ink-secondary">{description}</p> : null}
       {action ? <div className="mt-3 flex flex-wrap items-center justify-center gap-2">{action}</div> : null}
     </div>
   )

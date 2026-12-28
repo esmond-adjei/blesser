@@ -1,5 +1,5 @@
 import { formatDay } from "@blesser/ui"
-import { LANGUAGE_LEVELS } from "./kit"
+import { LANGUAGE_LEVELS, yearSpan } from "./kit"
 import type { Education, Experience, KitDocument, ProfileInput, Reference } from "./kitTypes"
 
 /** Profile fields read from a CV. A key is missing when the CV didn't have it. */
@@ -22,39 +22,34 @@ export type Suggestion = {
 }
 
 const SCALARS: { key: Scalar; label: string; section: string }[] = [
-  { key: "given_name", label: "Given name", section: "Identity" },
-  { key: "family_name", label: "Family name", section: "Identity" },
-  { key: "preferred_name", label: "Preferred name", section: "Identity" },
-  { key: "pronouns", label: "Pronouns", section: "Identity" },
-  { key: "date_of_birth", label: "Date of birth", section: "Identity" },
-  { key: "gender", label: "Gender", section: "Identity" },
-  { key: "nationality", label: "Nationality", section: "Identity" },
-  { key: "country_of_birth", label: "Country of birth", section: "Identity" },
-  { key: "place_of_birth", label: "Place of birth", section: "Identity" },
-  { key: "country_of_residence", label: "Country of residence", section: "Identity" },
-  { key: "city", label: "City", section: "Identity" },
-  { key: "postal_code", label: "Postal code", section: "Identity" },
-  { key: "address_line1", label: "Address line 1", section: "Identity" },
-  { key: "address_line2", label: "Address line 2", section: "Identity" },
-  { key: "email", label: "Email", section: "Contact" },
-  { key: "phone", label: "Phone", section: "Contact" },
-  { key: "linkedin_url", label: "LinkedIn", section: "Contact" },
-  { key: "website_url", label: "Website", section: "Contact" },
-  { key: "github_url", label: "GitHub", section: "Contact" },
-  { key: "headline", label: "Headline", section: "About you" },
-  { key: "short_bio", label: "Short bio", section: "About you" },
-  { key: "long_bio", label: "Long bio", section: "About you" },
+  { key: "given_name", label: "Given name", section: "Name and contact" },
+  { key: "family_name", label: "Family name", section: "Name and contact" },
+  { key: "preferred_name", label: "Preferred name", section: "Personal" },
+  { key: "pronouns", label: "Pronouns", section: "Personal" },
+  { key: "date_of_birth", label: "Date of birth", section: "Personal" },
+  { key: "gender", label: "Gender", section: "Personal" },
+  { key: "nationality", label: "Nationality", section: "Personal" },
+  { key: "country_of_birth", label: "Country of birth", section: "Personal" },
+  { key: "place_of_birth", label: "Place of birth", section: "Personal" },
+  { key: "country_of_residence", label: "Country of residence", section: "Name and contact" },
+  { key: "city", label: "City", section: "Name and contact" },
+  { key: "postal_code", label: "Postal code", section: "Name and contact" },
+  { key: "address_line1", label: "Address line 1", section: "Name and contact" },
+  { key: "address_line2", label: "Address line 2", section: "Name and contact" },
+  { key: "email", label: "Email", section: "Name and contact" },
+  { key: "phone", label: "Phone", section: "Name and contact" },
+  { key: "linkedin_url", label: "LinkedIn", section: "Links" },
+  { key: "website_url", label: "Website", section: "Links" },
+  { key: "github_url", label: "GitHub", section: "Links" },
+  { key: "headline", label: "Headline", section: "Bio" },
+  { key: "short_bio", label: "Short bio", section: "Bio" },
+  { key: "long_bio", label: "Long bio", section: "Bio" },
 ]
 
 const fold = (value: string | null | undefined) => (value ?? "").toLowerCase().replace(/\s+/g, " ").trim()
 const foldUrl = (value: string) => fold(value).replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "")
 const same = (key: string, a: string, b: string) => (key.endsWith("_url") ? foldUrl(a) === foldUrl(b) : fold(a) === fold(b))
 
-const year = (iso: string | null) => (iso ? iso.slice(0, 4) : "")
-const months = (start: string | null, end: string | null, current = false) => {
-  const to = current ? "present" : year(end)
-  return year(start) || to ? [year(start), to].filter(Boolean).join(" to ") : ""
-}
 const join = (...parts: (string | null | undefined)[]) => parts.map((p) => (p ?? "").trim()).filter(Boolean).join(", ")
 
 type ListSpec<T> = {
@@ -66,18 +61,18 @@ type ListSpec<T> = {
 }
 
 const LISTS: { [K in ListKey]: ListSpec<NonNullable<CvProfile[K]>[number]> } = {
-  other_links: { section: "Contact", noun: "Link", key: (l) => foldUrl(l.url), show: (l) => join(l.label, l.url) },
+  other_links: { section: "Links", noun: "Link", key: (l) => foldUrl(l.url), show: (l) => join(l.label, l.url) },
   education: {
     section: "Education",
     noun: "Education",
     key: (e: Education) => `${fold(e.institution)}|${fold(e.qualification)}`,
-    show: (e: Education) => join([e.qualification, e.field].filter(Boolean).join(" in "), e.institution, months(e.start, e.end)),
+    show: (e: Education) => join([e.qualification, e.field].filter(Boolean).join(" in "), e.institution, yearSpan(e.start, e.end)),
   },
   experience: {
     section: "Experience",
     noun: "Experience",
     key: (e: Experience) => `${fold(e.organization)}|${fold(e.role)}`,
-    show: (e: Experience) => join(e.role, e.organization, months(e.start, e.end, e.current)),
+    show: (e: Experience) => join(e.role, e.organization, yearSpan(e.start, e.end, e.current)),
   },
   languages: {
     section: "Skills and languages",
@@ -141,7 +136,7 @@ export function cvSuggestions(current: ProfileInput, found: CvProfile): Suggesti
       out.push({ id: `${key}:${index}`, section: spec.section, label: spec.noun, value: spec.show(item) })
     }
   }
-  const order = ["Identity", "Contact", "About you", "Education", "Experience", "Skills and languages", "Awards and publications", "References"]
+  const order = ["Name and contact", "Personal", "Bio", "Education", "Experience", "Skills and languages", "Links", "Awards and publications", "References"]
   return out.sort((a, b) => order.indexOf(a.section) - order.indexOf(b.section))
 }
 

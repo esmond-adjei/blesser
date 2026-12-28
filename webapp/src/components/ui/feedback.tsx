@@ -2,7 +2,7 @@ import * as React from "react"
 import { cn } from "@blesser/ui"
 
 export function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("animate-pulse rounded-md bg-surface-sunk motion-reduce:animate-none", className)} {...props} />
+  return <div className={cn("animate-pulse rounded-md bg-neutral-soft motion-reduce:animate-none", className)} {...props} />
 }
 
 export function SkeletonStack({ blocks, ...props }: { blocks: string[] } & React.HTMLAttributes<HTMLDivElement>) {

@@ -32,8 +32,8 @@ describe("cvSuggestions", () => {
   it("lists every found detail for an empty profile, ticked, in profile order", () => {
     const list = cvSuggestions(profile(), found)
     expect(list.map((s) => s.id)).toEqual([
-      "given_name", "family_name", "date_of_birth", "city", "linkedin_url",
-      "education:0", "experience:0", "experience:1", "skills", "languages:0",
+      "given_name", "family_name", "city", "date_of_birth",
+      "education:0", "experience:0", "experience:1", "skills", "languages:0", "linkedin_url",
     ])
     expect(list.find((s) => s.id === "date_of_birth")?.value).toBe("14 Mar 1998")
     expect(list.find((s) => s.id === "education:0")?.value).toBe("BSc in Computer Science, KNUST, 2016 to 2020")

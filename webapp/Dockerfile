@@ -3,7 +3,8 @@
 #   - Standalone host: pass the API origin,
 #     e.g. --build-arg VITE_API_URL=https://api.example.com
 # VITE_SITE_URL is the public site signed-out visitors at "/" are sent to; empty sends them to /login.
-FROM node:26-alpine AS builder
+# Static output, so it builds once on the runner's own architecture.
+FROM --platform=$BUILDPLATFORM node:26-alpine AS builder
 
 # Build context is the repo root: the app depends on the design-system workspace.
 WORKDIR /app

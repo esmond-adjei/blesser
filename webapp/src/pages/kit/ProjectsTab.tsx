@@ -1,69 +1,67 @@
 import * as React from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
-import { FolderKanban, Plus } from "lucide-react"
-import { Button, Chip, Field } from "@blesser/ui"
-import { SettingsSection } from "../../components/settings/controls"
-import { EmptyState, ErrorState } from "../../components/feedback/EmptyState"
-import { CompletenessMeter, KitSkeleton } from "../../components/kit/parts"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog"
-import { formatAgo } from "../../lib/format"
-import { KIT_PITCH, emptyProject, stageLabel } from "../../lib/kit"
+import { Plus, RefreshCw } from "lucide-react"
+import { Button, Field, ProgressSun } from "@blesser/ui"
+import { Centred } from "../../components/feedback/Centred"
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "../../components/ui/dialog"
+import { Skeleton } from "../../components/ui/feedback"
+import { completenessLabel, emptyProject, stageLabel } from "../../lib/kit"
 import { createProject, kitKeys, useProjects } from "../../lib/kitApi"
 import { toastError } from "../../lib/toast"
+import { useKitAction } from "./KitLayout"
 
 export function ProjectsTab() {
   const projects = useProjects()
   const [creating, setCreating] = React.useState(false)
   const list = projects.data ?? []
+  const none = projects.isSuccess && !list.length
+  useKitAction(React.useMemo(() => (none ? null : <Button variant="primary" iconOnly icon={<Plus />} aria-label="New project" data-tooltip="New project" onClick={() => setCreating(true)} />), [none]))
 
   return (
-    <SettingsSection id="kit-projects" title="Projects" description="Ventures, research and community work you apply with, each told once in full.">
-      {projects.isLoading ? (
-        <KitSkeleton rows={2} />
-      ) : projects.isError ? (
-        <ErrorState title="Your projects didn't load" description="Check your connection and try again." onRetry={() => void projects.refetch()} />
-      ) : list.length === 0 ? (
-        <EmptyState
+    <>
+      <h2 className="sr-only">Projects</h2>
+      {projects.isError && !projects.data ? (
+        <Centred error title="Your projects didn't load" action={<Button icon={<RefreshCw />} onClick={() => void projects.refetch()}>Try again</Button>} />
+      ) : none ? (
+        <Centred
           title="Add your first project"
-          description={`A startup, a research project or community work: its story, team, money and documents in one place. ${KIT_PITCH}`}
-          action={<Button size="sm" variant="brand" icon={<Plus />} onClick={() => setCreating(true)}>New project</Button>}
+          action={<Button variant="primary" icon={<Plus />} onClick={() => setCreating(true)}>New project</Button>}
         />
       ) : (
-        <div className="space-y-4">
-          <div className="flex justify-end">
-            <Button size="sm" variant="secondary" icon={<Plus />} onClick={() => setCreating(true)}>New project</Button>
-          </div>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {list.map((p) => (
-              <li key={p.id}>
-                <Link
-                  to={`/kit/projects/${p.id}`}
-                  className="group flex h-full flex-col gap-4 rounded-lg border border-separator bg-surface p-4 transition-[border-color,box-shadow] duration-160 hover:border-control-border hover:shadow-elevation-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-md bg-forest-soft font-display text-base font-semibold text-link">
-                      {(p.name.trim()[0] ?? "?").toUpperCase()}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-headline text-ink group-hover:underline">{p.name || "Untitled project"}</p>
-                      <p className="line-clamp-2 text-footnote text-ink-secondary">{p.tagline || "No tagline yet"}</p>
-                    </div>
+        <div className="nice-scroll min-h-0 flex-1 overflow-y-auto md:pb-24">
+          {projects.isPending ? (
+            <div aria-busy="true" className="divide-y divide-separator">
+              <span className="sr-only" role="status">Loading projects</span>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex gap-4 px-4 py-4 md:px-5">
+                  <Skeleton className="size-13 shrink-0 rounded-full" />
+                  <div className="min-w-0 flex-1 space-y-2.5 pt-1"><Skeleton className="h-4 w-40" /><Skeleton className="h-3.5 w-3/5 max-w-sm" /></div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <ul className="divide-y divide-separator border-b border-separator">
+              {list.map((p) => (
+                <li key={p.id} className="relative flex items-center gap-4 px-4 py-4 transition-colors duration-100 hover:bg-highlight md:px-5">
+                  <ProgressSun value={p.completeness} label={`${p.name || "Untitled project"}: ${completenessLabel(p.completeness)}`} />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-headline text-ink wrap-anywhere">
+                      <Link to={`/kit/projects/${p.id}`} className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus">
+                        {p.name || "Untitled project"}
+                      </Link>
+                    </h3>
+                    {p.tagline ? <p className="mt-0.5 line-clamp-2 text-callout font-normal text-ink-secondary">{p.tagline}</p> : null}
+                    <p className="mt-1 text-footnote text-ink-secondary">{[stageLabel(p.stage), p.sector].filter(Boolean).join(", ")}</p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 text-footnote text-ink-tertiary">
-                    <Chip>{stageLabel(p.stage)}</Chip>
-                    {p.sector ? <Chip>{p.sector}</Chip> : null}
-                    <span className="ml-auto">Edited {formatAgo(p.updated_at)}</span>
-                  </div>
-                  <CompletenessMeter value={p.completeness} className="mt-auto" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
       <NewProjectDialog open={creating} onOpenChange={setCreating} />
-    </SettingsSection>
+    </>
   )
 }
 
@@ -82,7 +80,6 @@ function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       <DialogContent onClose={close} className="max-w-md">
         <DialogHeader>
           <DialogTitle>New project</DialogTitle>
-          <DialogDescription>Start with a name. You can fill in the rest at your own pace.</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <form
@@ -104,10 +101,10 @@ function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
               }
             }}
           >
-            <Field label="Project name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Siwa" required autoFocus />
+            <Field label="Project name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required autoFocus />
             <div className="flex justify-end gap-2 pt-1">
-              <Button size="sm" variant="quiet" onClick={close}>Cancel</Button>
-              <Button type="submit" size="sm" variant="brand" disabled={busy || !name.trim()} icon={<FolderKanban />}>Create project</Button>
+              <Button variant="quiet" onClick={close}>Cancel</Button>
+              <Button type="submit" variant="primary" disabled={busy || !name.trim()}>Create project</Button>
             </div>
           </form>
         </DialogBody>

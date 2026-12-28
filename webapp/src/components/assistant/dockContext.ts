@@ -10,6 +10,8 @@ export interface DockState {
   setMode: (mode: Mode) => void
   setLayout: (layout: Layout) => void
   setChatId: (id?: string) => void
+  /** Where the keyboard should go once the window has opened or closed; cleared when it gets there. */
+  focusRef: { current: "window" | "mascot" | null }
 }
 
 export const DockContext = createContext<DockState | null>(null)

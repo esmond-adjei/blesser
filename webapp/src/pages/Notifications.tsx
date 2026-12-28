@@ -1,259 +1,301 @@
 import * as React from "react"
 import { useNavigate } from "react-router-dom"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { AlarmClock, Bell, CheckCheck, CircleAlert, ListChecks, Radar, Settings, Trash2 } from "lucide-react"
+import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query"
+import { toast } from "sonner"
+import { AlarmClock, Bookmark, CheckCheck, ChevronDown, CircleAlert, ListChecks, RefreshCw, Settings, Target, Trash2 } from "lucide-react"
 import { Button, cn } from "@blesser/ui"
 import * as api from "../lib/api"
 import type { AppNotification } from "../lib/api"
-import { formatAgo } from "../lib/format"
+import { formatAgo, formatDate } from "../lib/format"
+import { inboxSections, type InboxEntry } from "../lib/inbox"
+import { moveBetweenRows } from "../lib/rows"
 import { toastError } from "../lib/toast"
 import { Checkbox } from "../components/ui/checkbox"
-import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "../components/ui/alert-dialog"
-import { DialogFooter, DialogHeader } from "../components/ui/dialog"
-import { EmptyState, ErrorState } from "../components/feedback/EmptyState"
+import { Centred } from "../components/feedback/Centred"
+import { NavIcon } from "../components/layout/navIcons"
+import { useShellHeader } from "../components/layout/shellHeader"
 import { Segmented } from "../components/layout/PageHeader"
 import { ActionContextMenu, ActionMenuButton, type MenuAction } from "../components/ui/menu"
 
-const KIND: Record<string, { icon: typeof Bell; tile: string }> = {
-  scan_finished: { icon: Radar, tile: "bg-forest-soft text-link" },
-  scan_attention: { icon: CircleAlert, tile: "bg-caution-soft text-caution" },
-  deadline: { icon: AlarmClock, tile: "bg-sun-soft text-sun-ink" },
+const KIND: Record<string, { icon: React.ReactNode; tile?: string }> = {
+  scan_finished: { icon: <NavIcon name="scans" /> },
+  scan_attention: { icon: <CircleAlert strokeWidth={1.75} />, tile: "bg-critical-soft text-critical" },
+  deadline: { icon: <AlarmClock strokeWidth={1.75} />, tile: "bg-soon text-on-soon" },
+  new_match: { icon: <Target strokeWidth={1.75} /> },
+  closing_match: { icon: <AlarmClock strokeWidth={1.75} />, tile: "bg-soon text-on-soon" },
+  saved_search: { icon: <Bookmark strokeWidth={1.75} /> },
 }
 
-function dayGroup(iso: string): string {
-  const then = new Date(iso.endsWith("Z") ? iso : `${iso}Z`)
-  const start = new Date()
-  start.setHours(0, 0, 0, 0)
-  const days = Math.floor((start.getTime() - then.getTime()) / 86_400_000) + 1
-  if (then >= start) return "Today"
-  if (days <= 1) return "Yesterday"
-  if (days <= 7) return "This week"
-  return "Earlier"
-}
+const KEY = ["notifications"]
+const PAGES = [...KEY, "pages"]
+const HEADER = { title: "Notifications", bare: true }
+
+const idsOf = (items: AppNotification[]) => items.map((n) => n.id)
 
 export function Notifications() {
+  useShellHeader(HEADER)
   const client = useQueryClient()
   const navigate = useNavigate()
   const [filter, setFilter] = React.useState<"all" | "unread">("all")
   const [selecting, setSelecting] = React.useState(false)
   const [selected, setSelected] = React.useState<Set<string>>(() => new Set())
-  const [confirm, setConfirm] = React.useState<"selected" | "all" | null>(null)
-  const inbox = useQuery({ queryKey: ["notifications"], queryFn: api.listNotifications, refetchInterval: 60_000 })
-  const refresh = () => void client.invalidateQueries({ queryKey: ["notifications"] })
-  const readAll = useMutation({ mutationFn: api.markAllNotificationsRead, onSuccess: refresh, onError: (e) => toastError(e) })
-  const remove = useMutation({
-    mutationFn: (ids: string[] | null) => ids ? api.deleteNotifications(ids) : api.clearNotifications(),
-    onSuccess: () => {
-      stopSelecting()
-      setConfirm(null)
-      refresh()
-    },
-    onError: (e) => {
-      setConfirm(null)
-      toastError(e)
-    },
+  const inbox = useInfiniteQuery({
+    queryKey: PAGES,
+    queryFn: ({ pageParam }) => (pageParam ? api.listOlderNotifications(pageParam) : api.listNotifications()),
+    initialPageParam: "",
+    getNextPageParam: (page) => (page.more ? page.items.at(-1)?.id : undefined),
+    refetchInterval: 60_000,
   })
-  const items = (inbox.data?.items ?? []).filter((n) => filter === "all" || !n.read_at)
-  const unread = inbox.data?.unread ?? 0
-  const ids = items.map((n) => n.id)
-  const allSelected = ids.length > 0 && ids.every((id) => selected.has(id))
-  const someSelected = selected.size > 0 && !allSelected
+  const loaded = inbox.data?.pages.flatMap((page) => page.items) ?? []
 
-  const groups: { label: string; items: AppNotification[] }[] = []
-  for (const n of items) {
-    const label = dayGroup(n.created_at)
-    const last = groups.at(-1)
-    if (last?.label === label) last.items.push(n)
-    else groups.push({ label, items: [n] })
+  const change = (edit: (items: AppNotification[]) => AppNotification[], all: boolean) => {
+    void client.cancelQueries({ queryKey: KEY })
+    const unreadIn = (list: AppNotification[]) => list.filter((n) => !n.read_at).length
+    const drop = unreadIn(loaded) - unreadIn(edit(loaded))
+    const apply = (page: api.NotificationInbox) => ({ ...page, items: edit(page.items), unread: all ? 0 : Math.max(0, page.unread - drop) })
+    client.setQueryData<api.NotificationInbox>(KEY, (now) => now && apply(now))
+    client.setQueryData<InfiniteData<api.NotificationInbox>>(PAGES, (now) => now && { ...now, pages: now.pages.map(apply) })
   }
+  const settle = { onError: (e: unknown) => toastError(e), onSettled: () => void client.invalidateQueries({ queryKey: KEY }) }
+  const read = useMutation({
+    mutationFn: (ids: string[] | null): Promise<unknown> => (ids ? Promise.all(ids.map(api.markNotificationRead)) : api.markAllNotificationsRead()),
+    onMutate: (ids) => {
+      const at = new Date().toISOString()
+      change((items) => items.map((n) => (!n.read_at && (!ids || ids.includes(n.id)) ? { ...n, read_at: at } : n)), !ids)
+    },
+    ...settle,
+  })
+  const remove = useMutation({
+    mutationFn: (ids: string[] | null) => (ids ? api.deleteNotifications(ids) : api.clearNotifications()),
+    onMutate: (ids) => {
+      change((items) => (ids ? items.filter((n) => !ids.includes(n.id)) : []), !ids)
+      stopSelecting()
+    },
+    onSuccess: ({ ids }) => {
+      if (ids.length) toast.success(ids.length === 1 ? "Notification deleted" : `${ids.length} notifications deleted`, { action: { label: "Undo", onClick: () => restore.mutate(ids) } })
+    },
+    ...settle,
+  })
+  const restore = useMutation({ mutationFn: api.restoreNotifications, onError: (e) => toastError(e, "Couldn't bring them back"), onSettled: settle.onSettled })
+
+  const items = loaded.filter((n) => filter === "all" || !n.read_at)
+  const sections = inboxSections(items)
+  const unread = inbox.data?.pages[0].unread ?? 0
+  const chosen = idsOf(items.filter((n) => selected.has(n.id)))
+  const allChosen = items.length > 0 && chosen.length === items.length
 
   function stopSelecting() {
     setSelecting(false)
     setSelected(new Set())
   }
 
-  function startSelecting() {
+  function startSelecting(ids: string[] = []) {
     setSelecting(true)
-    setSelected(new Set())
+    setSelected(new Set(ids))
   }
 
-  function changeFilter(next: "all" | "unread") {
-    setFilter(next)
-    stopSelecting()
-  }
-
-  function toggle(id: string) {
+  function toggle(ids: string[]) {
     setSelected((prev) => {
       const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
+      const on = !ids.every((id) => prev.has(id))
+      for (const id of ids) {
+        if (on) next.add(id)
+        else next.delete(id)
+      }
       return next
     })
   }
 
-  function toggleAll() {
-    setSelected(allSelected ? new Set() : new Set(ids))
+  const open = (list: AppNotification[]) => {
+    const fresh = list.filter((n) => !n.read_at)
+    if (fresh.length) read.mutate(idsOf(fresh))
+    if (list[0].link) navigate(list[0].link)
   }
 
-  const open = async (n: AppNotification) => {
-    if (!n.read_at) {
-      await api.markNotificationRead(n.id).catch(() => undefined)
-      refresh()
-    }
-    if (n.link) navigate(n.link)
+  const actionsFor = (list: AppNotification[]): MenuAction[] => {
+    const fresh = list.filter((n) => !n.read_at)
+    return [
+      ...(fresh.length ? [{ label: "Mark read", icon: <CheckCheck />, onSelect: () => read.mutate(idsOf(fresh)) }] : []),
+      { label: "Delete", icon: <Trash2 />, danger: true, onSelect: () => remove.mutate(idsOf(list)) },
+    ]
   }
 
   return (
-    <div className="bl-enter min-w-0 max-w-3xl mx-auto space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented
-          label="Show"
-          value={filter}
-          onChange={changeFilter}
-          options={[{ value: "all", label: "All" }, { value: "unread", label: "Unread", count: unread }]}
-        />
+    <div className="flex min-h-0 flex-1 flex-col">
+      <h1 className="sr-only max-md:hidden">Notifications</h1>
+      <div className="flex min-h-16 shrink-0 items-center justify-between gap-2 border-b border-separator px-4 py-2 md:px-5">
         {selecting ? (
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="flex h-7 items-center gap-2 px-1.5 text-footnote text-ink-secondary">
+          <>
+            <label className="flex h-control-md cursor-pointer items-center gap-3 text-callout text-ink select-none">
               <Checkbox
-                checked={someSelected ? "indeterminate" : allSelected}
-                onCheckedChange={toggleAll}
-                onClick={(event) => event.stopPropagation()}
-                aria-label="Select all notifications"
+                checked={chosen.length > 0 && !allChosen ? "indeterminate" : allChosen}
+                onCheckedChange={() => setSelected(new Set(allChosen ? [] : idsOf(items)))}
+                aria-label="Select all"
               />
-              <span className="cursor-pointer select-none" onClick={toggleAll}>
-                {selected.size ? `${selected.size} selected` : "Select all"}
-              </span>
-            </span>
-            <Button size="sm" variant="quiet" icon={<Trash2 />} disabled={!selected.size || remove.isPending} onClick={() => setConfirm("selected")}>
-              <span className="max-sm:sr-only">Delete</span>
-            </Button>
-            <Button size="sm" variant="quiet" onClick={stopSelecting}>Done</Button>
-          </div>
+              {chosen.length ? `${chosen.length} selected` : "Select all"}
+            </label>
+            <div className="flex items-center gap-1">
+              <Button size="sm" variant="quiet" icon={<Trash2 />} disabled={!chosen.length} onClick={() => remove.mutate(chosen)}>Delete</Button>
+              <Button size="sm" variant="quiet" onClick={stopSelecting}>Done</Button>
+            </div>
+          </>
         ) : (
-          <div className="flex flex-wrap items-center gap-1">
-            {unread ? <Button size="sm" variant="quiet" icon={<CheckCheck />} disabled={readAll.isPending} onClick={() => readAll.mutate()}><span className="max-sm:sr-only">Mark all read</span></Button> : null}
-            <Button size="sm" variant="quiet" icon={<ListChecks />} disabled={!items.length} onClick={startSelecting}><span className="max-sm:sr-only">Select</span></Button>
-            <Button size="sm" variant="quiet" icon={<Settings />} onClick={() => navigate("/settings/notifications")}><span className="max-sm:sr-only">Settings</span></Button>
-            <Button size="sm" variant="quiet" icon={<Trash2 />} disabled={!inbox.data?.items.length || remove.isPending} onClick={() => setConfirm("all")}><span className="max-sm:sr-only">Clear all</span></Button>
-          </div>
+          <>
+            <Segmented
+              label="Show"
+              value={filter}
+              onChange={setFilter}
+              options={[{ value: "all", label: "All" }, { value: "unread", label: "Unread", count: unread || undefined }]}
+            />
+            <div className="flex items-center gap-1">
+              {unread ? (
+                <Button size="sm" variant="quiet" iconOnly={false} aria-label="Mark all read" icon={<CheckCheck />} onClick={() => read.mutate(null)}>
+                  <span className="max-[359px]:hidden">Mark all read</span>
+                </Button>
+              ) : null}
+              <ActionMenuButton
+                label="More notification actions"
+                actions={[
+                  { label: "Select", icon: <ListChecks />, disabled: !items.length, onSelect: () => startSelecting() },
+                  { label: "Notification settings", icon: <Settings />, onSelect: () => navigate("/settings/notifications") },
+                  { kind: "separator" },
+                  { label: "Clear all", icon: <Trash2 />, danger: true, disabled: !loaded.length, onSelect: () => remove.mutate(null) },
+                ]}
+              />
+            </div>
+          </>
         )}
       </div>
-      {inbox.isLoading ? (
-        <div className="space-y-2">{Array.from({ length: 4 }, (_, i) => <div key={i} className="h-16 animate-pulse rounded-lg bg-surface-sunk motion-reduce:animate-none" />)}</div>
-      ) : inbox.isError ? (
-        <ErrorState title="Your notifications didn't load" description="Try again in a moment." onRetry={() => void inbox.refetch()} />
-      ) : !items.length ? (
-        <EmptyState
-          title={filter === "unread" ? "You're all caught up" : "No notifications yet"}
-          description="We'll tell you here when a scan finishes or a deadline is close."
-        />
+      {inbox.isPending ? (
+        <div role="status" aria-label="Loading notifications" className="space-y-3 p-5">{Array.from({ length: 4 }, (_, i) => <div key={i} className="h-16 animate-pulse rounded-lg bg-neutral-soft motion-reduce:animate-none" />)}</div>
+      ) : inbox.isError && !inbox.data ? (
+        <Centred error title="Your notifications didn't load" action={<Button icon={<RefreshCw />} onClick={() => void inbox.refetch()}>Try again</Button>} />
+      ) : !items.length && !inbox.hasNextPage ? (
+        <Centred title={filter === "unread" ? "You're all caught up" : "No notifications yet"} />
       ) : (
-        <div className="space-y-5">
-          {groups.map((group) => (
-            <section key={group.label} aria-label={group.label} className="space-y-1.5">
-              <h2 className="text-caption text-ink-tertiary">{group.label}</h2>
-              <ul className="overflow-hidden rounded-lg border border-separator bg-surface">
-                {group.items.map((n, i) => (
-                  <NotificationRow
-                    key={n.id}
-                    n={n}
-                    index={i}
+        <div onKeyDown={moveBetweenRows} className="nice-scroll min-h-0 flex-1 overflow-y-auto md:pb-24">
+          {sections.map((section) => (
+            <section key={section.label} aria-label={section.label}>
+              <h2 className="sticky top-0 z-20 bg-canvas px-4 pt-5 pb-2 text-headline text-ink md:px-5">{section.label}</h2>
+              <ul className="divide-y divide-separator">
+                {section.entries.map((entry) => (
+                  <EntryRow
+                    key={entry.items.at(-1)?.id}
+                    entry={entry}
                     selecting={selecting}
-                    selected={selected.has(n.id)}
-                    onOpen={() => void open(n)}
-                    onToggle={() => toggle(n.id)}
-                    onChange={refresh}
+                    selected={selected}
+                    onOpen={open}
+                    onToggle={toggle}
+                    onSelect={startSelecting}
+                    actionsFor={actionsFor}
                   />
                 ))}
               </ul>
             </section>
           ))}
+          {inbox.hasNextPage ? (
+            <div className="grid place-items-center py-6">
+              <Button disabled={inbox.isFetchingNextPage} onClick={() => void inbox.fetchNextPage().then((r) => r.isFetchNextPageError && toastError(r.error))}>Show older</Button>
+            </div>
+          ) : null}
         </div>
       )}
-      <AlertDialog open={confirm !== null} onOpenChange={(next) => { if (!next) setConfirm(null) }}>
-        <AlertDialogContent className="max-w-sm">
-          <DialogHeader>
-            <AlertDialogTitle className="type-title-3">
-              {confirm === "all" ? "Clear all notifications?" : `Delete ${selected.size} notification${selected.size === 1 ? "" : "s"}?`}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-callout text-ink-secondary">
-              They leave your inbox for good. Nothing else is deleted.
-            </AlertDialogDescription>
-          </DialogHeader>
-          <DialogFooter className="pt-5">
-            <Button variant="quiet" onClick={() => setConfirm(null)}>Cancel</Button>
-            <Button
-              variant="danger"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(confirm === "all" ? null : [...selected])}
-            >
-              {confirm === "all" ? "Clear all" : "Delete"}
-            </Button>
-          </DialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }
 
-function NotificationRow({ n, index, selecting, selected, onOpen, onToggle, onChange }: {
-  n: AppNotification
-  index: number
+const ROW_BUTTON = "min-w-0 cursor-pointer text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+
+function EntryRow({ entry, selecting, selected, onOpen, onToggle, onSelect, actionsFor }: {
+  entry: InboxEntry
   selecting: boolean
-  selected: boolean
-  onOpen: () => void
-  onToggle: () => void
-  onChange: () => void
+  selected: Set<string>
+  onOpen: (items: AppNotification[]) => void
+  onToggle: (ids: string[]) => void
+  onSelect: (ids: string[]) => void
+  actionsFor: (items: AppNotification[]) => MenuAction[]
 }) {
-  const kind = KIND[n.kind] ?? { icon: Bell, tile: "bg-surface-sunk text-ink-secondary" }
-  const unread = !n.read_at
-  const actions: MenuAction[] = [
-    ...(unread ? [{ label: "Mark read", icon: <CheckCheck />, onSelect: () => void api.markNotificationRead(n.id).then(onChange) }] : []),
-    { label: "Delete", icon: <Trash2 />, danger: true, onSelect: () => void api.deleteNotification(n.id).then(onChange).catch((e) => toastError(e)) },
-  ]
-  const content = (
+  const { top, items, unread, splits } = entry
+  const [expanded, setExpanded] = React.useState(false)
+  const id = React.useId()
+  const kind = KIND[top.kind] ?? { icon: <NavIcon name="notifications" /> }
+  const ids = idsOf(items)
+  const picked = ids.filter((i) => selected.has(i)).length
+  const open = splits && expanded && !selecting
+  const actions = actionsFor(items)
+  const holdActions = (list: AppNotification[]): MenuAction[] => [{ label: "Select", icon: <ListChecks />, onSelect: () => onSelect(idsOf(list)) }, ...actionsFor(list)]
+  const body = (
     <>
-      <span className="flex items-center gap-2">
-        <span className={cn("truncate text-callout", unread ? "font-semibold text-ink" : "text-ink-secondary")}>{n.title}</span>
-        {unread ? <span className="size-2 shrink-0 rounded-full bg-sun" role="img" aria-label="Unread" /> : null}
+      <span className={cn("block wrap-anywhere", unread ? "text-headline text-ink" : "text-[15px] leading-[22px] text-ink-secondary")}>
+        {unread ? <span className="sr-only">Unread: </span> : null}{top.title}
       </span>
-      {n.body ? <span className="mt-0.5 line-clamp-2 block text-footnote text-ink-secondary">{n.body}</span> : null}
-      <span className="mt-0.5 block text-caption font-medium text-ink-tertiary">{formatAgo(n.created_at)}</span>
+      {top.body ? <span className="mt-0.5 block text-callout font-normal text-ink-secondary wrap-anywhere">{top.body}</span> : null}
+      <span className="mt-1 flex items-center gap-1 text-footnote text-ink-secondary">
+        {formatAgo(top.created_at)}{items.length > 1 ? `, ${items.length} times` : ""}
+        {splits && !selecting ? <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform motion-reduce:transition-none", open && "rotate-180")} /> : null}
+      </span>
     </>
   )
   const row = (
-    <li
-      style={{ "--i": index } as React.CSSProperties}
-      onClick={selecting ? onToggle : undefined}
+    <div
+      onClick={selecting ? () => onToggle(ids) : undefined}
       className={cn(
-        "bl-enter relative grid grid-cols-[36px_minmax(0,1fr)_auto] items-start gap-3 border-t border-separator px-4 py-3 first:border-t-0 hover:bg-highlight",
+        "relative grid grid-cols-[2.75rem_minmax(0,1fr)_auto] items-start gap-3.5 px-4 py-3.5 hover:bg-highlight md:px-5",
         selecting && "cursor-pointer select-none",
-        selected && "bg-highlight",
+        picked > 0 && "bg-forest-soft hover:bg-forest-soft",
       )}
     >
-      <span className={cn("grid size-9 place-items-center rounded-full", kind.tile)}>
-        <kind.icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+      <span aria-hidden="true" className={cn("grid size-11 place-items-center rounded-full [&_svg]:size-5", unread ? (kind.tile ?? "bg-forest-soft text-link") : "bg-surface-sunk text-ink-secondary")}>
+        {kind.icon}
       </span>
       {selecting ? (
-        <span className="min-w-0 text-left">{content}</span>
+        <>
+          <span className="min-w-0">{body}</span>
+          <Checkbox
+            checked={picked > 0 && picked < ids.length ? "indeterminate" : picked > 0}
+            onCheckedChange={() => onToggle(ids)}
+            onClick={(event) => event.stopPropagation()}
+            aria-label={`Select ${top.title}`}
+            className="mt-3"
+          />
+        </>
       ) : (
-        <button type="button" onClick={onOpen} className="min-w-0 cursor-pointer text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus">
-          {content}
-        </button>
+        <>
+          <button
+            type="button"
+            data-row
+            aria-expanded={splits ? open : undefined}
+            aria-controls={open ? id : undefined}
+            onClick={() => (splits ? setExpanded((v) => !v) : onOpen(items))}
+            className={ROW_BUTTON}
+          >
+            {body}
+          </button>
+          <ActionMenuButton actions={actions} label={`More for ${top.title}`} className="relative z-10" />
+        </>
       )}
-      {selecting ? (
-        <Checkbox
-          checked={selected}
-          onCheckedChange={onToggle}
-          onClick={(event) => event.stopPropagation()}
-          aria-label={`Select ${n.title}`}
-          className="mt-1.5"
-        />
-      ) : (
-        <ActionMenuButton actions={actions} label={`More for ${n.title}`} className="relative z-10 -my-1" />
-      )}
+    </div>
+  )
+
+  return (
+    <li>
+      {selecting ? row : <ActionContextMenu actions={holdActions(items)}>{row}</ActionContextMenu>}
+      {open ? (
+        <ul id={id} aria-label={top.title} className="pb-2">
+          {items.map((n) => (
+            <li key={n.id}>
+              <ActionContextMenu actions={holdActions([n])}>
+                <div className="relative flex min-h-11 items-center justify-between gap-3 pr-4 pl-[4.625rem] hover:bg-highlight md:pr-5 md:pl-[4.875rem]">
+                  <button type="button" data-row onClick={() => onOpen([n])} className={cn(ROW_BUTTON, "flex-1 text-callout", n.read_at ? "text-ink-secondary" : "font-semibold text-ink")}>
+                    {n.read_at ? null : <span className="sr-only">Unread: </span>}{formatDate(n.created_at)}
+                  </button>
+                  <ActionMenuButton actions={actionsFor([n])} label={`More for ${n.title}, ${formatDate(n.created_at)}`} className="relative z-10" />
+                </div>
+              </ActionContextMenu>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </li>
   )
-  return selecting ? row : <ActionContextMenu actions={actions}>{row}</ActionContextMenu>
 }

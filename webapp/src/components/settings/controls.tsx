@@ -20,7 +20,7 @@ export function Switch({
     return <Checkbox checked="indeterminate" aria-label={label} data-tooltip={title} disabled={disabled} onCheckedChange={() => onChange(true)} />
   }
   return (
-    <SwitchPrimitive.Root checked={checked} onCheckedChange={onChange} aria-label={label} data-tooltip={title} disabled={disabled} className="relative h-5 w-9 shrink-0 cursor-pointer rounded-full bg-control-border outline-none transition-colors data-[state=checked]:bg-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-wait disabled:opacity-50">
+    <SwitchPrimitive.Root checked={checked} onCheckedChange={onChange} aria-label={label} data-tooltip={title} disabled={disabled} className="relative h-5 w-9 shrink-0 after:absolute after:-inset-x-1 after:-inset-y-2.5 cursor-pointer rounded-full bg-control-border outline-none transition-colors data-[state=checked]:bg-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-wait disabled:opacity-50">
       <SwitchPrimitive.Thumb className="block size-4 translate-x-0.5 rounded-full bg-surface shadow-elevation-1 transition-transform data-[state=checked]:translate-x-[18px]" />
     </SwitchPrimitive.Root>
   )
@@ -28,10 +28,12 @@ export function Switch({
 
 type SaveState = "idle" | "saving" | "saved"
 
-export function SettingsSection({ id, title, description, children }: {
+export function SettingsSection({ id, title, description, titled = false, children }: {
   id: string
   title: string
-  description: string
+  /** The top bar or a tab already shows the title. */
+  titled?: boolean
+  description?: string
   children: React.ReactNode
 }) {
   const [state, setState] = React.useState<SaveState>("idle")
@@ -56,16 +58,14 @@ export function SettingsSection({ id, title, description, children }: {
   return (
     <AutosaveContext.Provider value={track}>
       <section aria-labelledby={`${id}-title`} className="min-w-0">
-        <header className="flex items-start justify-between gap-4 border-b border-separator pb-4">
-          <div className="min-w-0">
-            <h2 id={`${id}-title`} className="type-title-3 text-ink">{title}</h2>
-            <p className="mt-1 text-footnote text-ink-secondary">{description}</p>
-          </div>
-          <p aria-live="polite" className="flex h-6 shrink-0 items-center gap-1 text-footnote text-ink-secondary">
+        <div className="pointer-events-none sticky top-3 z-20 flex h-0 justify-end">
+          <p aria-live="polite" className={cn("flex h-7 items-center gap-1 rounded-full bg-surface-raised px-3 text-footnote text-ink shadow-elevation-2 transition-opacity", state === "idle" && "opacity-0")}>
             {state === "saving" ? "Saving…" : state === "saved" ? <><Check className="size-3.5 text-positive" aria-hidden="true" /> Saved</> : null}
           </p>
-        </header>
-        <div className="mt-6 space-y-8">{children}</div>
+        </div>
+        <h2 id={`${id}-title`} className={cn("type-title-2 text-ink", titled && "sr-only")}>{title}</h2>
+        {description ? <p className={cn("max-w-reading text-callout font-normal text-ink-secondary", !titled && "mt-1")}>{description}</p> : null}
+        <div className={cn("space-y-10", (description || !titled) && "mt-7")}>{children}</div>
       </section>
     </AutosaveContext.Provider>
   )
@@ -79,9 +79,9 @@ export function SettingsGroup({ title, description, danger = false, children }: 
 }) {
   return (
     <div className="min-w-0">
-      {title ? <h3 className={cn("text-callout font-semibold", danger ? "text-critical" : "text-ink")}>{title}</h3> : null}
+      {title ? <h3 className={cn("text-title-3", danger ? "text-critical" : "text-ink")}>{title}</h3> : null}
       {description ? <p className="mt-0.5 text-footnote text-ink-secondary">{description}</p> : null}
-      <div className={cn(title && "mt-2.5", "min-w-0 divide-y rounded-lg border bg-surface", danger ? "divide-critical/20 border-critical/35" : "divide-separator border-separator")}>
+      <div className={cn(title && "mt-2", "min-w-0 divide-y divide-separator")}>
         {children}
       </div>
     </div>
@@ -99,8 +99,8 @@ export function SettingRow({ label, description, control, htmlFor, stack = false
 }) {
   const Label = htmlFor ? "label" : "p"
   return (
-    <div className="min-w-0 px-4 py-3.5 sm:px-5">
-      <div className={cn("flex min-w-0 gap-x-6 gap-y-3", stack ? "flex-col sm:flex-row sm:items-center" : "items-center")}>
+    <div className="@container min-w-0 py-4">
+      <div className={cn("flex min-w-0 gap-x-6 gap-y-3", stack ? "flex-col @lg:flex-row @lg:items-center" : "items-center")}>
         <div className="min-w-0 flex-1">
           <Label htmlFor={htmlFor} className="block text-callout font-medium text-ink">{label}</Label>
           {description ? <div className="mt-0.5 text-footnote text-ink-secondary">{description}</div> : null}

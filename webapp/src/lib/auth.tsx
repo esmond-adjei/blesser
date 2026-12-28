@@ -7,12 +7,18 @@ import type { AuthUser } from "./types"
 const REFRESH_KEY = "blesser.refresh_token"
 /** Refresh this early so staggered pollers don't race the token's TTL. */
 const REFRESH_MARGIN_MS = 60_000
+const BOOT_RETRY_MS = 3_000
 
 interface AuthState {
   user: AuthUser | null
   /** False until the boot refresh settles; pages show a skeleton meanwhile. */
   ready: boolean
+  /** The boot refresh can't get through; it keeps retrying and the session is kept. */
+  unreachable: boolean
 }
+
+const isTransient = (err: unknown) =>
+  !(err instanceof api.ApiError) || err.status === 0 || err.status === 408 || err.status === 429 || err.status >= 500
 
 function accessExpiryMs(token: string | null): number | null {
   if (!token) return null
@@ -35,11 +41,14 @@ const AuthContext = React.createContext<
     signOut: () => Promise<void>
     updateUser: (user: AuthUser) => void
     /** Adopt a session minted by another sign-in method (OAuth). */
+    retryBoot: () => void
     adoptSession: (session: { user: AuthUser; tokens: { access_token: string; refresh_token: string } }) => void
   }
 >({
   user: null,
   ready: false,
+  unreachable: false,
+  retryBoot: () => {},
   signIn: () => Promise.reject(new Error("No provider")),
   signUp: () => Promise.reject(new Error("No provider")),
   signOut: () => Promise.reject(new Error("No provider")),
@@ -54,6 +63,9 @@ export function useAuth() {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = React.useState<AuthUser | null>(null)
   const [ready, setReady] = React.useState(false)
+  const [unreachable, setUnreachable] = React.useState(false)
+  const [bootTry, setBootTry] = React.useState(0)
+  const gotThrough = React.useRef(true)
   const refreshFlight = React.useRef<Promise<string | null> | null>(null)
   // Bumped on session changes so the refresh timer reschedules.
   const [sessionSeq, setSessionSeq] = React.useState(0)
@@ -90,9 +102,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!stored) return null
     try {
       const session = await api.refreshSession(stored)
+      gotThrough.current = true
       applySession(session)
       return session.tokens.access_token
     } catch (err) {
+      gotThrough.current = !isTransient(err)
       // Only a definitive 401 kills the session; transient failures retry next tick.
       if (err instanceof api.ApiError && err.status === 401) clearSession()
       return null
@@ -129,14 +143,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Boot: one silent refresh, then render (anon or restored).
   React.useEffect(() => {
     // Single-flight: StrictMode's second run would otherwise replay the rotated refresh token and sign out.
+    if (ready) return
     let live = true
+    let timer: number | undefined
     void refreshSoon().finally(() => {
-      if (live) setReady(true)
+      if (!live) return
+      setUnreachable(!gotThrough.current)
+      if (gotThrough.current) setReady(true)
+      else timer = window.setTimeout(() => setBootTry((n) => n + 1), BOOT_RETRY_MS)
     })
     return () => {
       live = false
+      window.clearTimeout(timer)
     }
-  }, [refreshSoon])
+  }, [refreshSoon, ready, bootTry])
+
+  const retryBoot = React.useCallback(() => setBootTry((n) => n + 1), [])
 
   const signIn = React.useCallback(
     async (email: string, password: string) => {
@@ -175,8 +197,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const updateUser = React.useCallback((next: AuthUser) => setUser(next), [])
 
   const value = React.useMemo(
-    () => ({ user, ready, signIn, signUp, signOut, updateUser, adoptSession: applySession }),
-    [user, ready, signIn, signUp, signOut, updateUser, applySession],
+    () => ({ user, ready, unreachable, retryBoot, signIn, signUp, signOut, updateUser, adoptSession: applySession }),
+    [user, ready, unreachable, retryBoot, signIn, signUp, signOut, updateUser, applySession],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

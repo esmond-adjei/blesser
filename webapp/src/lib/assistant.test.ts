@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { activitySummary, streamTurn, type AssistantEvent, type TraceEntry } from "./assistant"
+import { activitySummary, groupChats, noteFacts, runningLabel, starters, stepText, streamTurn, type AssistantEvent, type TraceEntry } from "./assistant"
 import { setAccessToken, setRefreshHandler } from "./api"
 
 afterEach(() => {
@@ -87,4 +87,37 @@ it("counts thoughts as thinking, not as tool steps", () => {
   ]
   expect(activitySummary(entries)).toBe("Thought it through and searched the catalog")
   expect(activitySummary([entries[0]])).toBe("Thought it through")
+})
+
+it("says what a tool is doing now", () => {
+  expect(runningLabel("Searched the Blesser catalog")).toBe("Searching the Blesser catalog")
+  expect(runningLabel("Checked your to-dos")).toBe("Checking your to-dos")
+  expect(runningLabel("Asked a few questions")).toBe("Preparing a few questions")
+  expect(runningLabel("Add a to-do")).toBe("Preparing a change")
+})
+
+it("puts failed and declined steps in plain words", () => {
+  const step = (label: string, ok = false) => ({ tool: "x", label, ok, note: "" })
+  expect(stepText(step("Searched the web, 3 matches", true))).toBe("Searched the web, 3 matches")
+  expect(stepText(step("Searched the web unavailable"))).toBe("Couldn't search the web")
+  expect(stepText(step("Add a to-do unavailable"))).toBe("Couldn't add a to-do")
+  expect(stepText(step("Add a to-do skipped"))).toBe("Didn't add a to-do")
+})
+
+it("groups chats by when they were last used", () => {
+  const now = new Date(2026, 11, 28, 15)
+  const chat = (id: string, updated: Date) => ({ id, title: id, created_at: "", updated_at: updated.toISOString(), running: false, pending_call: null })
+  const groups = groupChats([chat("a", new Date(2026, 11, 28, 0, 1)), chat("b", new Date(2026, 11, 27, 23)), chat("c", new Date(2026, 11, 1))], now)
+  expect(groups.map((g) => [g.label, g.items.map((c) => c.id)])).toEqual([["Today", ["a"]], ["Last 7 days", ["b"]], ["Older", ["c"]]])
+})
+
+it("offers questions about the open record, else the next deadline", () => {
+  expect(starters(["opportunity"], "Grant")[0]).toBe("Am I a good fit for this?")
+  expect(starters([], "Grant")[0]).toBe("What's left to do for Grant?")
+  expect(starters([])).toHaveLength(3)
+})
+
+it("reads approval notes as facts only when every line is one", () => {
+  expect(noteFacts("Priority: High\nNotes: Bring https://a.org: today")).toEqual([["Priority", "High"], ["Notes", "Bring https://a.org: today"]])
+  expect(noteFacts("Its checklist and notes are deleted too.")).toBeNull()
 })

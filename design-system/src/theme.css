@@ -40,6 +40,16 @@
   --color-on-critical: var(--on-critical);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-on-action: var(--on-action);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-neutral-ink: var(--neutral-ink);
+  --color-urgent: var(--urgent);
+  --color-on-urgent: var(--on-urgent);
+  --color-soon: var(--soon);
+  --color-on-soon: var(--on-soon);
+  --color-panel: var(--panel);
   --color-focus: var(--focus);
   --color-scrim: var(--scrim);
   --color-console: var(--console);

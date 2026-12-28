@@ -1,7 +1,10 @@
 import * as React from "react"
+import { useLocation } from "react-router-dom"
 import { cn } from "@blesser/ui"
 import { RadioGroup, Toggle } from "radix-ui"
 import { useIndicator } from "../ui/indicator"
+import { useScrollFade } from "../ui/scrollFade"
+import { sectionTitle } from "./shellHeader"
 
 export function PageHeader({
   title,
@@ -16,11 +19,13 @@ export function PageHeader({
   back?: React.ReactNode
   className?: string
 }) {
+  // On phones the top bar already shows the section's name.
+  const inBar = title === sectionTitle(useLocation().pathname)
   return (
-    <header className={cn("flex flex-wrap items-start justify-between gap-x-4 gap-y-3", className)}>
+    <header className={cn("flex flex-wrap items-start justify-between gap-x-4 gap-y-3", inBar && !actions && "max-sm:sr-only", className)}>
       <div className="min-w-0 flex-1 basis-64">
         {back ? <div className="mb-1 text-footnote text-ink-secondary">{back}</div> : null}
-        <h1 className="font-display text-3xl font-bold tracking-[-0.01em] text-ink">{title}</h1>
+        <h1 className={cn("font-display text-3xl font-bold tracking-[-0.01em] text-ink wrap-anywhere", inBar && "max-sm:sr-only")}>{title}</h1>
         {description ? <p className="mt-0.5 max-w-2xl text-footnote text-ink-secondary">{description}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
@@ -43,6 +48,7 @@ export function Segmented<T extends string>({
   className?: string
 }) {
   const { ref, ready } = useIndicator<HTMLDivElement>('[data-state="checked"]', `${value}|${options.length}`)
+  useScrollFade(ref, '[data-state="checked"]', value)
   return (
     <RadioGroup.Root
       ref={ref}
@@ -52,14 +58,14 @@ export function Segmented<T extends string>({
         const option = options.find((item) => item.value === next)
         if (option) onChange(option.value)
       }}
-      className={cn("nice-scroll relative flex w-fit max-w-full items-center gap-0.5 overflow-x-auto rounded-sm bg-surface-sunk p-0.5", className)}
+      className={cn("nice-scroll bl-scroll-fade relative flex w-fit max-w-full items-center gap-0.5 overflow-x-auto rounded-sm bg-surface-sunk p-0.5", className)}
     >
       <span aria-hidden="true" data-ready={ready} className="bl-indicator rounded-[6px] bg-surface-raised shadow-elevation-1" />
       {options.map((o) => (
         <RadioGroup.Item
           key={o.value}
           value={o.value}
-          className="relative flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-2.5 text-footnote font-medium whitespace-nowrap text-ink-secondary transition-colors duration-160 hover:text-ink focus-visible:outline-2 focus-visible:outline-focus data-[state=checked]:text-ink [&_svg]:size-3.5"
+          className="relative flex h-7 pointer-coarse:h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] px-2.5 text-footnote font-medium whitespace-nowrap text-ink-secondary transition-colors duration-160 hover:text-ink focus-visible:outline-2 focus-visible:outline-focus data-[state=checked]:text-ink [&_svg]:size-3.5"
         >
           {o.icon}
           {o.icon ? <span className="max-sm:sr-only">{o.label}</span> : o.label}

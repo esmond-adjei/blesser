@@ -18,7 +18,8 @@ const isClosed = (o: FeedItem) => !o.is_open || (o.days_left !== null && o.days_
 export function sectionFor(o: FeedItem, sort: OpportunitySort, lastVisit: number | null): { key: string; title: string } | null {
   if (sort === "deadline") {
     if (isClosed(o)) return { key: "closed", title: "Closed" }
-    if (o.rolling || o.days_left === null) return { key: "open", title: "Rolling or no date" }
+    if (o.rolling) return { key: "open", title: "Any time" }
+    if (o.days_left === null) return { key: "undated", title: "No date" }
     if (o.days_left <= 7) return { key: "week", title: "Closing this week" }
     if (o.days_left <= 30) return { key: "month", title: "Closing this month" }
     return { key: "later", title: "Later" }
@@ -59,6 +60,23 @@ export function deadlineParts(o: Pick<Opportunity, "rolling" | "days_left" | "is
   const close = o.days_left !== null && o.days_left <= 14
   return { date, daysLeft: close ? o.days_left : null, urgent: close && (o.days_left ?? 99) <= 3 }
 }
+
+const CURRENCY = "[$€£₵¥]|\\b(?:US|GH)[$₵]|\\b(?:GH[Sc]|USD|EUR|GBP|CHF|ZAR|NGN|KES)\\b|\\b(?:francs|dollars|euros|pounds|cedis|rand)\\b"
+const MONEY = new RegExp(`(?:${CURRENCY})\\s?\\d|\\d[\\d,.]*\\s?(?:k|m|bn|million|billion)?\\s?(?:swiss |us )?(?:${CURRENCY})|\\bGH[Sc]\\s?\\d`, "i")
+const FUNDED = /\b(?:fully funded|full tuition|tuition|stipend|salar(?:y|ied)|fee waiver|living allowance|airfare)\b/i
+
+/** The part of the listing's own wording that says how much, or that costs are covered; "" when it says neither. */
+export function offerOf(benefits: string): string {
+  const parts = benefits
+    .split(/;\s*|\.\s+(?=[A-Z])|,\s+|\s*[()]\s*/)
+    .map((p) => p.trim().replace(/[.,:]+$/, ""))
+    .filter((p) => p && !/\b(?:no|not|without)\b/i.test(p))
+  const offer = parts.find((p) => MONEY.test(p)) ?? parts.find((p) => FUNDED.test(p)) ?? ""
+  return offer.charAt(0).toUpperCase() + offer.slice(1)
+}
+
+/** "Europe" from "Europe (host universities: Romania, Spain)". */
+export const placeOf = (location: string) => location.split(/\s*[(;]|\s+[—–]\s+/)[0].trim()
 
 const LAST_VISIT_KEY = "blesser.opportunities.lastVisit"
 

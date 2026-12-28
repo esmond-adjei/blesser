@@ -82,6 +82,8 @@ export interface ScanTaskEvent {
 export interface ScanTask {
   id: string
   task_type: string
+  /** 0 for the first run, one more for each follow-up. */
+  run?: number
   target: string | null
   status: "pending" | "running" | "done" | "error" | "cancelled"
   error: string | null
@@ -97,17 +99,19 @@ export interface ScanTask {
   metrics?: { steer?: string }
 }
 
-export type ScanFind = {
+export interface ScanFind {
   opportunity_id: string
   title: string
   slug?: string | null
   category?: OpportunityCategory | null
   kind?: OpportunityKind | null
   deadline_date: string | null
+  /** The listing says it takes applications any time. */
+  rolling?: boolean
   official_url: string | null
-  is_new: boolean
+  source_domain: string | null
   in_review: boolean
-} & ({ source: "catalog"; source_domain: null } | { source: "web"; source_domain: string | null })
+}
 
 export interface Scan {
   id: string
@@ -116,10 +120,14 @@ export interface Scan {
   focus: string
   /** Listing types to look for; empty means any. */
   kinds?: OpportunityKind[]
+  /** Those types in words, such as "grants and jobs"; read from the focus when none were picked. */
+  looking_for?: string
   /** Sites the member asked the agent to read first. */
   sites?: string[]
   kind?: "member" | "sweep" | "sources" | "scheduled"
   status: "running" | "done" | "cancelled"
+  /** Finished, but part of its latest run hit an error. */
+  failed?: boolean
   created_at: string
   /** Listings that fit the request: matched from the catalog or found on the web. */
   opportunities_found?: number

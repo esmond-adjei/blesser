@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react"
-import { cn } from "@blesser/ui"
+import { LOGO, cn } from "@blesser/ui"
 
 /** The logo's half sun with a face; its eyes follow the pointer. */
 export function SunMascot({ size = 64, className }: { size?: number; className?: string }) {
@@ -28,7 +28,7 @@ export function SunMascot({ size = 64, className }: { size?: number; className?:
   }, [])
   return (
     <svg ref={root} viewBox="0 0 64 32" width={size} height={size / 2} aria-hidden="true" className={cn("overflow-visible", className)}>
-      <path d="M2 32a30 30 0 0 1 60 0Z" className="fill-sun" />
+      <path d="M2 32a30 30 0 0 1 60 0Z" fill={LOGO.sun} />
       <g ref={eyes} className="transition-transform duration-100 ease-out">
         <ellipse cx="23" cy="22" rx="2.3" ry="3.1" className="fill-on-sun" />
         <ellipse cx="41" cy="22" rx="2.3" ry="3.1" className="fill-on-sun" />

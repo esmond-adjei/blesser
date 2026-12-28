@@ -21,7 +21,6 @@ export const PasswordInput = React.forwardRef<
       <button
         type="button"
         aria-label={visible ? "Hide password" : "Show password"}
-        aria-pressed={visible}
         aria-controls={props.id}
         disabled={disabled}
         onClick={() => setVisible((current) => !current)}

@@ -1,46 +1,46 @@
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription } from "../components/ui/alert-dialog"
 import * as React from "react"
-import { Link, useNavigate, useParams } from "react-router-dom"
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowUp,
   ArrowUpRight,
-  Check,
-  Database,
-  GripVertical,
-  Globe,
+  ChevronUp,
   Link2,
-  LayoutGrid,
   Loader2,
-  Maximize2,
-  PanelRightOpen,
   Pencil,
-  Radar,
   RotateCcw,
   Plus,
+  RefreshCw,
   Repeat,
+  SlidersHorizontal,
   Square,
   Trash2,
   X,
-} from "lucide-react"
+  EyeOff } from "lucide-react"
 import * as api from "../lib/api"
 import { formatAgo } from "../lib/format"
-import { CATEGORIES, CATEGORY_LABELS, useTrackedOpportunities, useTrackOpportunity } from "../lib/opportunities"
+import { useMatchProfile } from "../lib/matching"
+import { CATEGORIES, CATEGORY_LABELS, useTrackedOpportunities } from "../lib/opportunities"
+import { moveBetweenRows } from "../lib/rows"
+import { MAX_SCAN_KINDS, SCAN_KINDS } from "../lib/scanKinds"
 import {
   clock,
   describeEvent,
   formatDuration,
   parseSites,
   scanElapsedMs,
+  scanProgress,
   siteLabel,
   type LogLine,
 } from "../lib/scanLog"
 import { toastError, toastSuccess } from "../lib/toast"
-import { LINEAR_OK, springEasing } from "../lib/motion"
-import type { OpportunityCategory, OpportunityKind, Scan, ScanFind, ScanTask } from "../lib/types"
-import { kindsPhrase, scanKinds } from "../lib/scanKinds"
+import type { OpportunityCategory, OpportunityKind, Scan, ScanAllowance, ScanFind, ScanTask } from "../lib/types"
 import { TargetSelect } from "../components/scans/TargetSelect"
-import { Button, Chip, Countdown, OpportunityArt, buttonVariants, cn, daysUntil } from "@blesser/ui"
+import { TrackToggle } from "../components/opportunities/actions"
+import { Switch } from "../components/settings/controls"
+import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover"
+import { Button, DaysSun, Input, StepsScene, buttonVariants, cn, daysUntil } from "@blesser/ui"
 import {
   Dialog,
   DialogBody,
@@ -49,28 +49,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../components/ui/dialog"
+import { Centred } from "../components/feedback/Centred"
 import { ErrorState } from "../components/feedback/EmptyState"
-import { PageHeader } from "../components/layout/PageHeader"
 import { useShellHeader } from "../components/layout/shellHeader"
 import { CountrySelect } from "../components/ui/country-select"
-import { ActionContextMenu, ActionMenuButton, type MenuAction } from "../components/ui/menu"
-import { SourcesDialog } from "../components/scans/SourcesDialog"
-import { SchedulesDialog } from "../components/scans/SchedulesDialog"
+import { ActionContextMenu, type MenuAction } from "../components/ui/menu"
+import { WeeklyDialog } from "../components/scans/WeeklyDialog"
 import { SCHEDULES_KEY } from "../lib/schedules"
-import { useDrawerParam } from "../lib/urlParams"
-import { CARD_H, CARD_W, clampCard, clampOffset, focusOffset, freeSlot, revealOffset, type Pos } from "../lib/scanCanvas"
-
-type Status = ScanTask["status"] | Scan["status"]
-
-const STATUS: Record<Status, { label: string; tone: "neutral" | "sun" | "forest" | "caution" }> = {
-  running: { label: "Running", tone: "sun" },
-  pending: { label: "Queued", tone: "neutral" },
-  done: { label: "Finished", tone: "forest" },
-  error: { label: "Stopped early", tone: "caution" },
-  cancelled: { label: "Stopped", tone: "neutral" },
-}
-
-const PANEL = "flex min-w-0 flex-col gap-4 rounded-lg border border-separator bg-surface p-5 shadow-elevation-1"
+import { useIsMobile } from "../hooks/use-mobile"
+import { useSplit } from "../hooks/use-split"
+import { Skeleton, SkeletonStack } from "../components/ui/feedback"
 
 function audiences(scan: Scan): string {
   return scan.categories.map((c) => CATEGORY_LABELS[c] ?? c).join(", ")
@@ -79,8 +67,7 @@ function audiences(scan: Scan): string {
 /** Who it's for and what it looks for, e.g. "Students, scholarships". */
 function scanWhat(scan: Scan): string {
   if (scan.kind === "sources") return `Your sources for ${audiences(scan).toLowerCase()}`
-  const kinds = scanKinds(scan.kinds, scanFocus(scan))
-  return kinds.length ? `${audiences(scan)}, ${kindsPhrase(kinds)}` : audiences(scan)
+  return scan.looking_for ? `${audiences(scan)}, ${scan.looking_for}` : audiences(scan)
 }
 
 function scanTitle(scan: Scan): string {
@@ -133,423 +120,344 @@ function useAllowance() {
   return useQuery({ queryKey: ["scans", "allowance"], queryFn: api.scanAllowance, staleTime: 30_000 })
 }
 
-function AllowanceNote() {
-  const allowance = useAllowance()
-  const a = allowance.data
-  if (!a?.enabled) return null
-  const left = Math.min(a.left_this_hour, a.left_today)
-  const text = a.left_today === 0 ? "No scans left today" : left === 0 ? "No scans left this hour" : `You have ${a.left_this_hour} / ${a.per_hour} scans left for this hour`
-  return <span className="text-footnote text-ink-secondary tabular-nums">{text}</span>
+function allowanceText(a: ScanAllowance): string {
+  if (a.left_today === 0) return "No scans left today"
+  if (a.left_this_hour === 0) return "No scans left this hour"
+  const [left, span] = a.left_today < a.left_this_hour ? [a.left_today, "today"] : [a.left_this_hour, "this hour"]
+  return left <= 2 ? `${left} ${left === 1 ? "scan" : "scans"} left ${span}` : ""
 }
 
-const LAYOUT_KEY = "blesser.scan-canvas"
-
-function loadLayout(): Record<string, Pos> {
-  try {
-    return JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") as Record<string, Pos>
-  } catch {
-    return {}
-  }
-}
-
-function saveLayout(layout: Record<string, Pos>) {
-  try {
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout))
-  } catch {
-    // Layout is a per-browser convenience; losing it only resets positions.
-  }
-}
-
-export function Scans() {
-  const scans = useQuery({
-    queryKey: ["scans"],
-    queryFn: api.listScans,
-    refetchInterval: (q) => (q.state.data?.some((s) => s.status === "running") ? 10_000 : 60_000),
-  })
-  const viewport = React.useRef<HTMLDivElement>(null)
-  const [layout, setLayout] = React.useState(loadLayout)
-  const [offset, setOffset] = React.useState<Pos>({ x: 0, y: 0 })
-  const [front, setFront] = React.useState<string | null>(null)
-  const [fresh, setFresh] = React.useState<string | null>(null)
-  const prev = useDrawerParam("prev")
-  const [fromRect, setFromRect] = React.useState<DOMRect | null>(null)
-  const expanded = prev.id ? { id: prev.id, from: fromRect } : null
-  const [sourcesOpen, setSourcesOpen] = React.useState(false)
-  const [schedulesOpen, setSchedulesOpen] = React.useState(false)
-  const closeMorph = React.useRef<(() => Promise<void>) | null>(null)
-  const collapse = () => closeMorph.current?.() ?? Promise.resolve()
-  useTick(!!scans.data?.some((s) => s.status === "running"))
-
-  const loaded = React.useRef(false)
-  // Oldest first, so a new scan takes the next free spot without moving older cards.
-  // Deleted scans give their spot back, and a scan that arrives later is panned into view.
-  // On open the view centres on running scans, else the last batch to finish.
-  React.useEffect(() => {
-    if (!scans.data) return
-    const live = new Set(scans.data.map((s) => s.id))
-    const next = Object.fromEntries(Object.entries(layout).filter(([id]) => live.has(id)))
-    const missing = [...scans.data].reverse().filter((s) => !next[s.id])
-    const pruned = Object.keys(next).length !== Object.keys(layout).length
-    const first = !loaded.current
-    loaded.current = true
-    const width = viewport.current?.clientWidth ?? 1200
-    const height = viewport.current?.clientHeight ?? 800
-    for (const s of missing) next[s.id] = freeSlot(Object.values(next), width)
-    if (missing.length || pruned) {
-      setLayout(next)
-      saveLayout(next)
-    }
-    if (first) {
-      const running = scans.data.filter((s) => s.status === "running")
-      const ends = scans.data.map((s) => Date.parse(s.finished_at ?? "") || 0)
-      const latest = Math.max(...ends)
-      const recent = running.length ? running : scans.data.filter((_, i) => ends[i] && latest - ends[i] < 3_600_000)
-      const focus = focusOffset((recent.length ? recent : scans.data.slice(0, 1)).map((s) => next[s.id]), width, height)
-      if (focus) setOffset(focus)
-      return
-    }
-    const newest = missing[missing.length - 1]
-    if (!newest) return
-    const reveal = revealOffset(next[newest.id], offset, width, height)
-    if (reveal) setOffset(reveal)
-    setFresh(newest.id)
-    setFront(newest.id)
-  }, [scans.data, layout, offset])
-
-  const move = React.useCallback((id: string, pos: Pos, commit: boolean) => {
-    setLayout((prev) => {
-      const next = { ...prev, [id]: clampCard(pos) }
-      if (commit) saveLayout(next)
-      return next
-    })
-  }, [])
-
-  const arrange = React.useCallback(() => {
-    saveLayout({})
-    setLayout({})
-    setOffset({ x: 0, y: 0 })
-  }, [])
-
-  const header = React.useMemo(() => ({
-    title: "Scans",
-    actions: (
-      <div className="flex items-center gap-3">
-        <span className="max-sm:hidden"><AllowanceNote /></span>
-        <Button size="sm" variant="quiet" icon={<Repeat />} aria-label="Weekly scans" onClick={() => setSchedulesOpen(true)}><span className="max-sm:sr-only">Weekly scans</span></Button>
-        <Button size="sm" variant="quiet" icon={<Link2 />} aria-label="My sources" onClick={() => setSourcesOpen(true)}><span className="max-sm:sr-only">My sources</span></Button>
-        <Button size="sm" variant="quiet" icon={<LayoutGrid />} aria-label="Auto arrange" onClick={arrange}><span className="max-sm:sr-only">Auto arrange</span></Button>
-      </div>
-    ),
-  }), [arrange])
-  useShellHeader(header)
-
-  const onStarted = (scan: Scan) => {
-    setFresh(scan.id)
-    setFront(scan.id)
-  }
-
-  // A tap (no movement) runs onTap instead, so a swipe that starts on a card still pans.
-  const startPan = (e: React.PointerEvent<HTMLElement>, onTap?: () => void) => {
-    const el = viewport.current
-    if (!el) return
-    const from = { x: e.clientX, y: e.clientY }
-    const start = { x: e.clientX - offset.x, y: e.clientY - offset.y }
-    let moved = false
-    el.setPointerCapture(e.pointerId)
-    const onMove = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < 4) return
-      moved = true
-      el.dataset.panning = "true"
-      setOffset(clampOffset({ x: ev.clientX - start.x, y: ev.clientY - start.y }, el.clientWidth, el.clientHeight))
-    }
-    const onEnd = (ev: PointerEvent) => {
-      delete el.dataset.panning
-      el.removeEventListener("pointermove", onMove)
-      el.removeEventListener("pointerup", onEnd)
-      el.removeEventListener("pointercancel", onEnd)
-      if (!moved && ev.type === "pointerup") onTap?.()
-    }
-    el.addEventListener("pointermove", onMove)
-    el.addEventListener("pointerup", onEnd)
-    el.addEventListener("pointercancel", onEnd)
-  }
-
-  // Two-finger trackpad swipes and mouse wheels pan; pinch (ctrl + wheel) is left to the browser.
-  const collapsed = !expanded
-  React.useEffect(() => {
-    const el = viewport.current
-    if (!el || !collapsed) return
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey) return
-      e.preventDefault()
-      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1
-      const dx = (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit
-      const dy = (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * unit
-      setOffset((o) => clampOffset({ x: o.x - dx, y: o.y - dy }, el.clientWidth, el.clientHeight))
-    }
-    el.addEventListener("wheel", onWheel, { passive: false })
-    return () => el.removeEventListener("wheel", onWheel)
-  }, [collapsed])
-
-  const pan = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget || e.button !== 0) return
-    if (expanded) return void collapse()
-    startPan(e)
-  }
-
-  return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div
-        ref={viewport}
-        role="region"
-        aria-label="Scan canvas. Drag empty space or swipe to pan, drag a card or its handle to move it."
-        onPointerDown={pan}
-        className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden bg-canvas data-[panning=true]:cursor-grabbing"
-        style={{
-          backgroundImage: "radial-gradient(circle, var(--separator) 1.2px, transparent 1.4px)",
-          backgroundSize: "22px 22px",
-          backgroundPosition: `${offset.x}px ${offset.y}px`,
-        }}
-      >
-        <div className="pointer-events-none absolute inset-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
-          {scans.data?.map((scan) => layout[scan.id] ? (
-            <AgentCard
-              key={scan.id}
-              scan={scan}
-              pos={layout[scan.id]}
-              onMove={move}
-              onPan={startPan}
-              raised={front === scan.id}
-              fresh={fresh === scan.id}
-              onRaise={() => setFront(scan.id)}
-              hidden={expanded?.id === scan.id}
-              onExpand={(from) => {
-                if (!expanded) {
-                  setFromRect(from)
-                  return prev.open(scan.id)
-                }
-                void collapse().then(() => {
-                  const el = document.querySelector(`[data-scan-card="${scan.id}"]`)
-                  if (el) {
-                    setFromRect(el.getBoundingClientRect())
-                    prev.open(scan.id)
-                  }
-                })
-              }}
-            />
-          ) : null)}
-        </div>
-        {scans.isLoading ? (
-          <div className="absolute top-6 left-6 h-[172px] w-[300px] animate-pulse rounded-lg bg-surface-sunk motion-reduce:animate-none" />
-        ) : scans.isError ? (
-          <div className="absolute inset-x-4 top-6 mx-auto max-w-md"><ErrorState compact title="Your scans didn't load" description="Try again in a moment." onRetry={() => void scans.refetch()} /></div>
-        ) : !scans.data?.length ? (
-          <div className="pointer-events-none absolute inset-x-4 top-[28%] mx-auto max-w-sm text-center">
-            <Radar className="mx-auto size-8 text-ink-tertiary" strokeWidth={1.5} aria-hidden="true" />
-            <p className="mt-3 text-headline text-ink">Send your first agent</p>
-            <p className="mt-1 text-callout text-ink-secondary">Each scan is one agent looking for one audience. It appears here as a card you can move around.</p>
-          </div>
-        ) : null}
-      </div>
-      {expanded ? <ScanMorph key={expanded.id} id={expanded.id} from={expanded.from} closeRef={closeMorph} onClosed={() => { setFromRect(null); prev.close() }} /> : null}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 px-4 pb-4 sm:px-6 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <ScanComposer onStarted={onStarted} className="pointer-events-auto mx-auto max-w-[760px] shadow-elevation-3" />
-      </div>
-      <SourcesDialog open={sourcesOpen} onOpenChange={setSourcesOpen} />
-      <SchedulesDialog open={schedulesOpen} onOpenChange={setSchedulesOpen} />
-    </div>
-  )
-}
-
-function AgentCard({ scan, pos, onMove, onPan, raised, fresh, onRaise, hidden, onExpand }: {
-  scan: Scan
-  pos: Pos
-  onMove: (id: string, pos: Pos, commit: boolean) => void
-  onPan: (e: React.PointerEvent<HTMLElement>, onTap?: () => void) => void
-  raised: boolean
-  fresh: boolean
-  onRaise: () => void
-  hidden: boolean
-  onExpand: (from: DOMRect) => void
-}) {
-  const ref = React.useRef<HTMLElement>(null)
+/** Everything a member can do to a scan, shared by its row, its menu and its own view. */
+function useScanControls(scan: Scan, onDeleted?: () => void) {
   const client = useQueryClient()
+  const [confirming, setConfirming] = React.useState(false)
   const running = scan.status === "running"
-  const cancel = useMutation({
-    mutationFn: () => api.cancelScan(scan.id),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["scans"] }),
-    onError: (e) => toastError(e),
-  })
-  const [dragging, setDragging] = React.useState(false)
-  const status = STATUS[scan.status] ?? STATUS.pending
-  const duration = formatDuration(scanElapsedMs(scan))
-  const focus = scanFocus(scan)
-  const open = () => { if (ref.current) onExpand(ref.current.getBoundingClientRect()) }
-
-  const drag = (e: React.PointerEvent<HTMLElement>) => {
-    const target = e.target as HTMLElement
-    const handle = !!target.closest("[data-drag-handle]")
-    if (e.button !== 0 || (!handle && target.closest("button, a, [role=menuitem]"))) return
-    onRaise()
-    // Details load only once someone reaches for the card, so they arrive while it grows.
-    void client.prefetchQuery({ queryKey: ["scan", scan.id], queryFn: () => api.getScan(scan.id), staleTime: 10_000 })
-    // On touch the card body swipes the canvas; the handle moves the card.
-    if (e.pointerType !== "mouse" && !handle) return onPan(e, open)
-    const el = e.currentTarget
-    el.setPointerCapture(e.pointerId)
-    const start = { x: e.clientX, y: e.clientY }
-    let moved = false
-    let last = pos
-    const onMovePtr = (ev: PointerEvent) => {
-      const dx = ev.clientX - start.x
-      const dy = ev.clientY - start.y
-      if (!moved && Math.hypot(dx, dy) < 4) return
-      moved = true
-      setDragging(true)
-      last = { x: pos.x + dx, y: pos.y + dy }
-      onMove(scan.id, last, false)
-    }
-    const onUp = (ev: PointerEvent) => {
-      el.removeEventListener("pointermove", onMovePtr)
-      el.removeEventListener("pointerup", onUp)
-      el.removeEventListener("pointercancel", onUp)
-      setDragging(false)
-      if (moved) onMove(scan.id, last, true)
-      else if (!handle && ev.type === "pointerup") open()
-    }
-    el.addEventListener("pointermove", onMovePtr)
-    el.addEventListener("pointerup", onUp)
-    el.addEventListener("pointercancel", onUp)
+  const refresh = (next: Scan) => {
+    client.setQueryData(["scan", scan.id], next)
+    void client.invalidateQueries({ queryKey: ["scans"] })
   }
-
-  const [confirmDelete, setConfirmDelete] = React.useState(false)
+  const cancel = useMutation({ mutationFn: () => api.cancelScan(scan.id), onSuccess: refresh, onError: (e) => toastError(e) })
   const remove = useMutation({
     mutationFn: () => api.deleteScan(scan.id),
     onSuccess: () => {
-      setConfirmDelete(false)
+      setConfirming(false)
       void client.invalidateQueries({ queryKey: ["scans"] })
-      toastSuccess("Scan deleted. What it found stays in the catalog.")
+      toastSuccess("Scan deleted")
+      onDeleted?.()
     },
     onError: (e) => toastError(e),
   })
   const repeat = useRepeat(scan)
   const again = useRerunActions(scan)
   const actions: MenuAction[] = [
-    { label: "Open scan", icon: <PanelRightOpen />, onSelect: open },
     ...again.actions,
     ...(canRepeat(scan) ? [{ label: "Repeat weekly", icon: <Repeat />, onSelect: () => repeat.mutate() }] : []),
-    running
-      ? { label: "Stop", icon: <Square />, onSelect: () => cancel.mutate() }
-      : { label: "Delete scan", icon: <Trash2 />, danger: true, onSelect: () => setConfirmDelete(true) },
+    ...(running ? [] : [{ label: "Delete scan", icon: <Trash2 />, danger: true, onSelect: () => setConfirming(true) }]),
   ]
+  const dialogs = (
+    <>
+      {again.dialog}
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent className="max-w-sm">
+          <DialogHeader>
+            <AlertDialogTitle className="type-title-3 wrap-anywhere">Delete “{scanTitle(scan)}”?</AlertDialogTitle>
+            <AlertDialogDescription className="text-callout text-ink-secondary">Its activity log is deleted. What it found stays in Opportunities.</AlertDialogDescription>
+          </DialogHeader>
+          <DialogFooter className="pt-5">
+            <Button variant="quiet" onClick={() => setConfirming(false)}>Cancel</Button>
+            <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>Delete scan</Button>
+          </DialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+  return { running, actions, dialogs, stop: () => cancel.mutate(), stopping: cancel.isPending }
+}
 
-  const nudge = (e: React.KeyboardEvent) => {
-    const step = e.shiftKey ? 64 : 16
-    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
-    if (!d) return
-    e.preventDefault()
-    onMove(scan.id, { x: pos.x + d[0], y: pos.y + d[1] }, true)
-  }
+/** The newest thing the agent did, in words. */
+function latestStep(scan: Scan | undefined): string {
+  const tasks = scan?.tasks ?? []
+  const lines = tasks.flatMap((t) => t.log.map(describeEvent)).filter((l) => l.kind !== "note" && l.text)
+  lines.sort((a, b) => (a.at ?? "").localeCompare(b.at ?? ""))
+  return lines.at(-1)?.text ?? (tasks.some((t) => t.status === "running") ? "Getting started" : "Waiting for an agent")
+}
 
+function endedText(scan: Scan): string {
+  const how = scan.status === "cancelled" ? "Stopped" : scan.failed ? "Hit a problem" : "Finished"
+  return `${how} ${formatAgo(scan.finished_at ?? scan.created_at)}`
+}
+
+export function Scans() {
+  const { scanId } = useParams<{ scanId: string }>()
+  const navigate = useNavigate()
+  const phone = useIsMobile()
+  const [root, split] = useSplit(820)
+  const [weeklyOpen, setWeeklyOpen] = React.useState(false)
+  const visit = useLocation().key
+  const scans = useQuery({
+    queryKey: ["scans"],
+    queryFn: api.listScans,
+    refetchInterval: (q) => (q.state.data?.some((s) => s.status === "running") ? 10_000 : 60_000),
+  })
+  useTick(!!scans.data?.some((s) => s.status === "running"))
+
+  const tools = React.useMemo(() => (
+    <Button variant="quiet" icon={<Repeat />} onClick={() => setWeeklyOpen(true)}>Weekly</Button>
+  ), [])
+  const opened = useScan(scanId ?? "", !!scanId)
+  const single = !split && !!scanId
+  useShellHeader(React.useMemo(() => single
+    ? { title: "Scans", titleTag: "span" as const, back: { to: "/scans", label: "Back to scans" } }
+    : { title: "Scans", actions: tools, bare: true }, [single, tools]))
+
+  const open = (scan: Scan) => navigate(`/scans/${encodeURIComponent(scan.id)}`)
+  const empty = scans.isSuccess && !scans.data.length
+  const list = scans.isPending ? (
+    <ul aria-busy="true" aria-label="Loading scans" className="divide-y divide-separator">
+      {Array.from({ length: 4 }, (_, i) => (
+        <li key={i} className="flex gap-3.5 px-4 py-4 md:px-5">
+          <Skeleton className="size-13 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-2.5 pt-1"><Skeleton className="h-4 w-4/5" /><Skeleton className="h-3.5 w-1/2" /></div>
+        </li>
+      ))}
+    </ul>
+  ) : scans.isError ? (
+    <div className="p-4"><ErrorState compact title="Your scans didn't load" onRetry={() => void scans.refetch()} /></div>
+  ) : empty ? (
+    <p className="px-5 py-4 text-callout font-normal text-ink-secondary">No scans yet</p>
+  ) : (
+    <ul onKeyDown={moveBetweenRows} className="divide-y divide-separator md:pb-24">
+      {[...scans.data].sort((a, b) => Number(b.status === "running") - Number(a.status === "running")).map((scan) => <ScanRow key={scan.id} scan={scan} selected={split && scan.id === scanId} onDeleted={() => { if (scan.id === scanId) navigate("/scans") }} />)}
+    </ul>
+  )
+  const bar = (
+    <div className={cn("flex h-16 shrink-0 items-center gap-1 px-5 max-md:hidden", split && "border-b border-separator")}>
+      <h1 className="min-w-0 flex-1 type-title-2 text-ink">Scans</h1>
+      {tools}
+      {split && scanId ? <Link to="/scans" aria-label="New scan" data-tooltip="New scan" className={cn(buttonVariants({ variant: "primary", iconOnly: true }))}><Plus aria-hidden="true" /></Link> : null}
+    </div>
+  )
+
+  // One message when nothing on the page could load.
+  const failed = scans.isError && !scans.data && (!scanId || opened.isError)
+  return (
+    <div ref={root} className="flex min-h-0 flex-1">
+      {failed ? (
+        <Centred error heading="h1" title="Your scans didn't load" action={<Button icon={<RefreshCw />} onClick={() => { void scans.refetch(); if (scanId) void opened.refetch() }}>Try again</Button>} />
+      ) : split ? (
+        <>
+          <section aria-label="Your scans" className="flex w-[23rem] shrink-0 flex-col border-r border-separator">
+            {bar}
+            <div className="nice-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">{list}</div>
+          </section>
+          {scanId ? <ScanView key={scanId} id={scanId} title="h2" /> : <ScanStart key={visit} title="h2" onStarted={open} />}
+        </>
+      ) : scanId ? <ScanView key={scanId} id={scanId} title="h1" /> : (
+        <div className="flex min-w-0 flex-1 flex-col">
+          {bar}
+          {empty ? <ScanStart key={visit} title="h2" onStarted={open} /> : (
+            <>
+              <div className="nice-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">{list}</div>
+              <div className="shrink-0 border-t border-separator p-3 md:py-4 md:pr-24 md:pl-5">
+                <ScanComposer key={visit} onStarted={open} compact={phone} />
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      <WeeklyDialog open={weeklyOpen} onOpenChange={setWeeklyOpen} />
+    </div>
+  )
+}
+
+/** The logo at full size: the composer is the lowest step, with the sun coming up behind it. */
+function ScanStart({ title: Title, onStarted }: { title: "h1" | "h2"; onStarted: (scan: Scan) => void }) {
+  return (
+    <div className="nice-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-4 md:px-8">
+      <div className="mx-auto my-auto w-full max-w-[720px] pt-6 pb-24">
+        <Title className="mb-8 text-center type-title-1 text-ink max-sm:type-title-2">What should we look for?</Title>
+        <div aria-hidden="true" className="flex flex-col items-center">
+          <span className="h-22 w-44 rounded-t-full bg-sun sm:h-28 sm:w-56" />
+          <span className="h-5 w-3/5 bg-forest dark:bg-link sm:h-6" />
+          <span className="h-5 w-4/5 bg-forest dark:bg-link sm:h-6" />
+        </div>
+        <ScanComposer onStarted={onStarted} className="border-2 border-forest dark:border-link" />
+      </div>
+    </div>
+  )
+}
+
+/** How many a scan found, on the same disc the deadlines use. */
+function FoundDisc({ scan, size = "sm" }: { scan: Scan; size?: "sm" | "lg" }) {
+  const found = foundCount(scan)
+  const tone = found || scan.status === "running" ? "bg-neutral-soft text-neutral-ink" : "bg-canvas text-ink-secondary shadow-[inset_0_0_0_1.5px_var(--control-border)]"
+  return (
+    <span className={cn("grid shrink-0 place-content-center rounded-full text-center font-semibold", size === "lg" ? "size-30" : "size-13", tone)}>
+      <span className={cn("font-display font-bold tracking-[-0.02em] tabular-nums", size === "lg" ? "text-[48px] leading-[46px]" : "text-[20px] leading-[21px]")}>{found}</span>
+      <span className={size === "lg" ? "text-[15px] leading-[18px]" : "text-[12px] leading-[13px]"}>found</span>
+    </span>
+  )
+}
+
+function ScanRow({ scan, selected, onDeleted }: { scan: Scan; selected: boolean; onDeleted: () => void }) {
+  const { running, actions, dialogs, stop, stopping } = useScanControls(scan, onDeleted)
+  const live = useScan(scan.id, running)
   return (
     <>
-    <ActionContextMenu actions={actions}>
-    <article
-      ref={ref}
-      data-scan-card={scan.id}
-      aria-label={scanTitle(scan)}
-      aria-hidden={hidden || undefined}
-      onPointerDown={drag}
-      style={{ transform: `translate(${pos.x}px, ${pos.y}px)`, width: CARD_W, minHeight: CARD_H }}
-      className={cn(
-        "pointer-events-auto absolute top-0 left-0 flex cursor-pointer touch-none flex-col gap-3 rounded-lg border bg-surface p-4 shadow-elevation-1 select-none",
-        "transition-[box-shadow,border-color] duration-150 hover:border-input-border-hover hover:shadow-elevation-2",
-        raised ? "z-20" : "z-10",
-        dragging && "cursor-grabbing shadow-elevation-3",
-        fresh ? "bl-pop border-focus" : "border-separator",
-        hidden && "invisible",
-      )}
-    >
-      <header className="flex items-center gap-2">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-forest-soft text-link">
-          {running ? <Radar className="size-4 motion-safe:animate-pulse" strokeWidth={1.75} aria-hidden="true" /> : <Radar className="size-4" strokeWidth={1.75} aria-hidden="true" />}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 title={scanWhat(scan)} className="truncate text-callout font-semibold text-ink">{scanWhat(scan)}</h2>
-          <p className="flex min-w-0 items-center gap-1 text-caption text-ink-tertiary">
-            <span className="truncate">{scan.region || "Anywhere"}</span>
-            {scan.schedule_id ? (
-              <span className="inline-flex shrink-0 items-center gap-1"><Repeat className="size-3" aria-hidden="true" />Weekly</span>
-            ) : null}
-          </p>
-        </div>
-        <button
-          type="button"
-          aria-label={`Move ${scanTitle(scan)} with the arrow keys`}
-          data-drag-handle
-          onKeyDown={nudge}
-          className="grid size-7 cursor-grab touch-none place-items-center rounded-sm text-ink-tertiary hover:bg-highlight hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
-        >
-          <GripVertical className="size-4" aria-hidden="true" />
-        </button>
-        <ActionMenuButton label={`More for ${scanTitle(scan)}`} actions={actions} />
-      </header>
-      <p className={cn("line-clamp-2 text-footnote", focus ? "text-ink" : "text-ink-tertiary")}>{focus || "Any open opportunity"}</p>
-      <div className="mt-auto space-y-2">
-        {running ? (
-          <div className="h-1 overflow-hidden rounded-full bg-surface-sunk" role="progressbar" aria-label="Scan in progress">
-            <div className="bl-indeterminate h-full w-1/3 rounded-full bg-sun" />
+      <ActionContextMenu actions={running ? [{ label: "Stop", icon: <Square />, onSelect: stop }, ...actions] : actions}>
+        <li className={cn("relative flex gap-3.5 px-4 py-4 transition-colors duration-100 pointer-coarse:select-none md:px-5", selected ? "bg-forest-soft" : "hover:bg-highlight")}>
+          <FoundDisc scan={scan} />
+          <div className="min-w-0 flex-1">
+            <h2 className="line-clamp-2 text-headline text-ink first-letter:uppercase wrap-anywhere">
+              <Link data-row to={`/scans/${encodeURIComponent(scan.id)}`} aria-current={selected ? "page" : undefined} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus">
+                {scanFocus(scan) || "Any open opportunity"}
+              </Link>
+            </h2>
+            <p className="mt-0.5 text-callout font-normal text-ink-secondary">{scanTitle(scan)}</p>
+            {running ? (
+              <div className="mt-1.5 flex items-center gap-2 text-footnote text-link">
+                <Loader2 aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />
+                <span className="min-w-0 flex-1 truncate">{latestStep(live.data)}</span>
+                <Button size="sm" variant="secondary" className="relative z-10" disabled={stopping} onClick={stop} aria-label={`Stop ${scanTitle(scan)}`}>Stop</Button>
+              </div>
+            ) : (
+              <p className="mt-0.5 flex items-center gap-1.5 text-footnote text-ink-secondary">
+                {endedText(scan)}
+                {scan.schedule_id ? <Repeat role="img" aria-label="Repeats every week" className="size-3.5" /> : null}
+              </p>
+            )}
           </div>
-        ) : null}
-        <div className="flex items-center justify-between gap-2">
-          <Chip tone={status.tone} icon={running ? <Loader2 className="motion-safe:animate-spin" aria-hidden="true" /> : undefined}>
-            {duration ? `${status.label} ${running ? "for" : "in"} ${duration}` : status.label}
-          </Chip>
-          <span className="text-caption text-ink-tertiary tabular-nums">
-            {running ? `${foundCount(scan)} found so far` : `${foundCount(scan)} found, ${formatAgo(scan.created_at)}`}
-          </span>
-        </div>
-      </div>
-    </article>
-    </ActionContextMenu>
-    {again.dialog}
-    <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-      <AlertDialogContent className="max-w-sm">
-        <DialogHeader>
-          <AlertDialogTitle className="type-title-3">Delete this scan?</AlertDialogTitle>
-          <AlertDialogDescription className="text-callout text-ink-secondary">Its activity log goes. The opportunities it saved stay in the catalog.</AlertDialogDescription>
-        </DialogHeader>
-        <DialogFooter className="pt-5">
-          <Button variant="quiet" onClick={() => setConfirmDelete(false)}>Cancel</Button>
-          <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>Delete scan</Button>
-        </DialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+        </li>
+      </ActionContextMenu>
+      {dialogs}
     </>
   )
 }
 
-function ScanComposer({ onStarted, className, showAllowance = false, from }: { onStarted?: (scan: Scan) => void; className?: string; showAllowance?: boolean; from?: Scan }) {
+function ScanView({ id, title: Title }: { id: string; title: "h1" | "h2" }) {
+  const scan = useScan(id)
+  if (scan.isPending) return (
+    <div className="min-w-0 flex-1" aria-busy="true" aria-label="Loading scan">
+      <Skeleton className="h-60 w-full rounded-none" />
+      <SkeletonStack className="space-y-4 p-8" blocks={["h-13 w-full", "h-13 w-full", "h-13 w-full"]} />
+    </div>
+  )
+  if (!scan.data) {
+    const gone = scan.error instanceof api.ApiError && scan.error.status === 404
+    return gone
+      ? <Centred heading={Title} error title="Scan not found" action={<Link to="/scans" className={buttonVariants()}>Back to Scans</Link>} />
+      : <Centred heading={Title} error title="This scan didn't load" action={<Button icon={<RefreshCw />} onClick={() => void scan.refetch()}>Try again</Button>} />
+  }
+  return <OpenScan scan={scan.data} title={Title} />
+}
+
+/** Long text on phones folds to three lines until it's tapped. */
+function FoldedText({ text }: { text: string }) {
+  const phone = useIsMobile()
+  const [open, setOpen] = React.useState(false)
+  if (!phone || text.length <= 60) return text
+  return (
+    <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={cn("cursor-pointer text-left first-letter:uppercase focus-visible:outline-current", !open && "line-clamp-3")}>
+      {text}
+    </button>
+  )
+}
+
+function OpenScan({ scan, title: Title }: { scan: Scan; title: "h1" | "h2" }) {
+  const navigate = useNavigate()
+  const body = React.useRef<HTMLDivElement>(null)
+  const [logOpen, setLogOpen] = React.useState(false)
+  const { running, actions, dialogs, stop, stopping } = useScanControls(scan, () => navigate("/scans"))
+  useTick(running, 1000)
+  const duration = formatDuration(scanElapsedMs(scan))
+  const items = actions.filter((a): a is Extract<MenuAction, { kind?: "item" }> => a.kind === undefined || a.kind === "item")
+  const none = scan.status === "done" && !scan.failed && !foundCount(scan)
+  // The same scan again would likely find nothing again, so changing it leads.
+  const [first, ...others] = running ? [undefined, ...items] : none && items.length > 2 ? [items[1], items[0], ...items.slice(2)] : items
+  const steps = scanProgress(scan)
+  return (
+    <div ref={body} className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="nice-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <header className="flex items-center gap-8 bg-panel px-5 py-6 text-ink @2xl:px-8 @2xl:py-8">
+          <div className="min-w-0 flex-1 space-y-2">
+            <Title className={cn("type-title-2 first-letter:uppercase wrap-anywhere @max-2xl:text-[21px] @max-2xl:leading-[27px]", scanFocus(scan).length <= 60 && "@2xl:type-title-1")}><FoldedText text={scanFocus(scan) || "Any open opportunity"} /></Title>
+            <p className="text-body text-ink-secondary">{scanTitle(scan)}</p>
+            <p className="flex min-w-0 items-center gap-2 pt-1 text-headline" aria-live="polite">
+              {running ? <Loader2 aria-hidden="true" className="size-[18px] shrink-0 text-link motion-safe:animate-spin" /> : null}
+              <span className="line-clamp-2 min-w-0 wrap-anywhere">{running ? latestStep(scan) : endedText(scan)}</span>
+            </p>
+          </div>
+          <StepsScene className="fill-forest @max-2xl:hidden"><FoundDisc scan={scan} size="lg" /></StepsScene>
+          <span className="self-start @2xl:hidden"><FoundDisc scan={scan} /></span>
+        </header>
+        <div className="flex flex-wrap items-center gap-2 border-b border-separator px-5 py-3 @2xl:px-8">
+          {running ? <Button variant="secondary" disabled={stopping} onClick={stop} icon={<span aria-hidden="true" className="size-3 rounded-[2px] bg-current" />}>Stop</Button> : null}
+          {first ? <Button variant="secondary" icon={first.icon} onClick={first.onSelect}>{first.label}</Button> : null}
+          {running ? <span className="min-w-0 text-callout font-normal text-ink-secondary tabular-nums">{[duration, steps].filter(Boolean).join(", ")}</span> : null}
+          <div className="ml-auto flex items-center gap-1">
+            {others.filter((a) => a !== undefined).map((a) => <Button key={a.label} variant="quiet" iconOnly aria-label={a.label} data-tooltip={a.label} icon={a.icon} onClick={a.onSelect} className={cn(a.danger && "hover:bg-critical-soft hover:text-critical")} />)}
+          </div>
+        </div>
+        <div className="space-y-4 px-5 py-4 md:pb-16 @2xl:px-8">
+          {scan.schedule_id || scan.sites?.length || scan.opportunities_updated ? (
+            <div className="space-y-1.5 text-callout font-normal text-ink-secondary">
+              {scan.schedule_id ? <p className="flex items-center gap-2"><Repeat aria-hidden="true" className="size-4 shrink-0" />Repeats every week</p> : null}
+              {scan.sites?.length ? (
+                <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <Link2 aria-hidden="true" className="size-4 shrink-0" />
+                  Checked first
+                  {scan.sites.map((site) => <a key={site} href={site} target="_blank" rel="noopener noreferrer nofollow" className="truncate text-link hover:underline">{siteLabel(site)}</a>)}
+                </p>
+              ) : null}
+              {scan.opportunities_updated ? <p>Also updated {scan.opportunities_updated} {scan.opportunities_updated === 1 ? "listing" : "listings"} already in Opportunities</p> : null}
+            </div>
+          ) : null}
+          {scan.finds?.length ? <Finds finds={scan.finds} running={running} /> : (
+            <div className="space-y-1 py-3" aria-live="polite">
+              <p className="text-body text-ink">{running ? "Nothing yet" : scan.status === "cancelled" || scan.failed ? "Nothing found before it stopped" : "Nothing fits this search"}</p>
+              {!running && steps ? <p className="text-callout font-normal text-ink-secondary tabular-nums">{steps}</p> : null}
+            </div>
+          )}
+        </div>
+      </div>
+      {running ? null : <div className="shrink-0 px-3 pb-3 md:pr-24 @2xl:pl-8"><SteerBar scan={scan} /></div>}
+      {scan.tasks?.length ? (
+        <>
+          <button type="button" aria-expanded={logOpen} onClick={() => setLogOpen((v) => !v)} className="flex h-11 shrink-0 cursor-pointer items-center gap-2 border-t border-separator px-5 text-left text-callout text-ink-secondary hover:bg-highlight hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus @2xl:px-8">
+            <ChevronUp aria-hidden="true" className={cn("size-4 shrink-0 transition-transform duration-150", logOpen && "rotate-180")} />
+            Activity log
+          </button>
+          {logOpen ? <DockedLog tasks={scan.tasks} container={body} /> : null}
+        </>
+      ) : null}
+      {dialogs}
+    </div>
+  )
+}
+
+/** What another page asks a new scan to start with. */
+interface ScanSeed { focus?: string; category?: OpportunityCategory; kind?: OpportunityKind; region?: string; weekly?: boolean }
+
+function ScanComposer({ onStarted, className, from, compact = false }: { onStarted?: (scan: Scan) => void; className?: string; from?: Scan; compact?: boolean }) {
   const client = useQueryClient()
-  const allowance = useAllowance()
-  const [category, setCategory] = React.useState<OpportunityCategory>(from?.categories[0] ?? "startup")
-  const [region, setRegion] = React.useState(from ? from.region : "Ghana")
-  const [focus, setFocus] = React.useState(from ? scanFocus(from) : "")
-  const [kinds, setKinds] = React.useState<OpportunityKind[]>(from?.kinds ?? [])
+  const a = useAllowance().data
+  const profile = useMatchProfile().data
+  const state = useLocation().state as ScanSeed | null
+  const seed = from ? null : state
+  const usual = profile?.saved ? profile : undefined
+  const [pickedCategory, setCategory] = React.useState<OpportunityCategory | undefined>(from?.categories[0] ?? seed?.category)
+  const [pickedRegion, setRegion] = React.useState<string | undefined>(from?.region ?? (seed?.region || undefined))
+  const category = pickedCategory ?? usual?.categories[0] ?? "startup"
+  const region = pickedRegion ?? "Ghana"
+  const [focus, setFocus] = React.useState(from ? scanFocus(from) : seed?.focus ?? "")
+  const [kinds, setKinds] = React.useState<OpportunityKind[]>(() => from?.kinds?.slice(0, MAX_SCAN_KINDS) ?? (seed?.kind && SCAN_KINDS.includes(seed.kind) ? [seed.kind] : []))
   const [sites, setSites] = React.useState<string[]>(from?.sites ?? [])
   const [siteDraft, setSiteDraft] = React.useState("")
-  const [showSites, setShowSites] = React.useState(!!from?.sites?.length)
-  const [weekly, setWeekly] = React.useState(false)
-  const siteInput = React.useRef<HTMLInputElement>(null)
+  const [weekly, setWeekly] = React.useState(!!seed?.weekly)
   const uid = React.useId()
   const addSites = (text: string) => {
     const typed = parseSites(text)
-    if (!typed.length) return
-    setSites((prev) => {
-      const next = [...prev]
-      for (const site of typed) if (next.length < MAX_SITES && !next.includes(site)) next.push(site)
-      return next
-    })
+    if (typed.length) setSites((prev) => [...new Set([...prev, ...typed])].slice(0, MAX_SITES))
     setSiteDraft("")
   }
   const start = useMutation({
@@ -559,144 +467,110 @@ function ScanComposer({ onStarted, className, showAllowance = false, from }: { o
         region: region.trim(),
         focus: focus.trim(),
         kinds,
-        sites: [...sites, ...parseSites(siteDraft)].slice(0, MAX_SITES),
+        sites: [...new Set([...sites, ...parseSites(siteDraft)])].slice(0, MAX_SITES),
       }
       return from ? api.rerunScan(from.id, brief) : api.startScan({ ...brief, repeat: weekly })
     },
     onSuccess: (scan) => {
       void client.invalidateQueries({ queryKey: ["scans"] })
-      if (from) {
-        toastSuccess("Agent sent out again with your changes")
-        onStarted?.(scan)
-        return
-      }
-      setFocus("")
-      setKinds([])
-      setSites([])
-      setSiteDraft("")
-      setShowSites(false)
       if (weekly) void client.invalidateQueries({ queryKey: SCHEDULES_KEY })
-      setWeekly(false)
-      toastSuccess(
-        weekly
-          ? `Agent sent to find ${CATEGORY_LABELS[category].toLowerCase()} opportunities. It runs again every week.`
-          : `Agent sent to find ${CATEGORY_LABELS[category].toLowerCase()} opportunities`,
-      )
+      toastSuccess(weekly ? "Scan started. It runs again every week." : "Scan started")
       onStarted?.(scan)
     },
     onError: (err) => toastError(err, "Couldn't start the scan"),
   })
-  const a = allowance.data
+  const left = a?.enabled ? allowanceText(a) : ""
   const blocked = !!a?.enabled && (a.left_this_hour === 0 || a.left_today === 0)
   const submit = () => { if (!blocked && !start.isPending) start.mutate() }
+  const chip = (label: string, remove: () => void) => (
+    <span key={label} className="inline-flex h-8 max-w-full items-center gap-1 rounded-full bg-neutral-soft pr-1 pl-3 text-footnote text-neutral-ink">
+      <span className="truncate">{label}</span>
+      <button
+        type="button"
+        aria-label={`Remove ${label}`}
+        onClick={remove}
+        className="relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-full after:absolute after:-inset-2 after:hidden after:content-[''] pointer-coarse:after:block hover:bg-highlight focus-visible:outline-2 focus-visible:outline-focus"
+      >
+        <X className="size-3" aria-hidden="true" />
+      </button>
+    </span>
+  )
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); submit() }}
       className={cn("rounded-lg border border-input-border bg-surface p-2.5 pl-4 transition-[border-color,box-shadow] duration-150", className)}
     >
-      <label htmlFor={`${uid}-focus`} className="sr-only">What should this agent look for?</label>
+      <label htmlFor={`${uid}-focus`} className="sr-only">What should we look for?</label>
       <textarea
         id={`${uid}-focus`}
         rows={1}
         value={focus}
         maxLength={2000}
+        autoFocus={!!seed}
         onChange={(e) => setFocus(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit() } }}
-        placeholder="What should this agent look for? e.g. climate and agritech grants"
-        className="max-h-32 min-h-9 w-full resize-none bg-transparent py-1.5 text-body text-ink outline-none [field-sizing:content] placeholder:text-ink-tertiary"
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }}
+        placeholder={compact ? "Look for something new" : "e.g. climate and agritech grants for women-led cooperatives"}
+        className="nice-scroll max-h-32 min-h-9 w-full resize-none bg-transparent py-1.5 text-body text-ink outline-none [field-sizing:content] placeholder:text-ink-tertiary"
       />
-      {showSites ? (
-        <div className="mt-1 rounded-md bg-surface-sunk px-2.5 py-2">
-          <label htmlFor={`${uid}-sites`} className="text-caption font-medium text-ink-secondary">
-            Sites to check first <span className="text-ink-tertiary">({sites.length} of {MAX_SITES})</span>
-          </label>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            {sites.map((site) => (
-              <span key={site} className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface py-0.5 pl-2.5 pr-1 text-footnote text-ink shadow-elevation-1">
-                <span className="truncate">{siteLabel(site)}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${siteLabel(site)}`}
-                  onClick={() => setSites((prev) => prev.filter((s) => s !== site))}
-                  className="grid size-5 shrink-0 cursor-pointer place-items-center rounded-full text-ink-tertiary hover:bg-highlight hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
-                >
-                  <X className="size-3" aria-hidden="true" />
-                </button>
-              </span>
-            ))}
-            {sites.length < MAX_SITES ? (
-              <input
-                id={`${uid}-sites`}
-                ref={siteInput}
-                type="text"
-                inputMode="url"
-                autoComplete="off"
-                value={siteDraft}
-                maxLength={2000}
-                onChange={(e) => {
-                  const value = e.target.value
-                  if (/[\s,]$/.test(value)) addSites(value)
-                  else setSiteDraft(value)
-                }}
-                onPaste={(e) => {
-                  const text = e.clipboardData.getData("text")
-                  if (/[\s,]/.test(text.trim())) { e.preventDefault(); addSites(siteDraft + text) }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") { e.preventDefault(); addSites(siteDraft) }
-                  else if (e.key === "Backspace" && !siteDraft && sites.length) setSites((prev) => prev.slice(0, -1))
-                }}
-                onBlur={() => addSites(siteDraft)}
-                placeholder={sites.length ? "Add another" : "e.g. ug.edu.gh/scholarships"}
-                className="h-7 min-w-40 flex-1 bg-transparent text-footnote text-ink outline-none placeholder:text-ink-tertiary"
-              />
-            ) : null}
-          </div>
-          <p className="mt-1 text-caption text-ink-tertiary">The agent reads these before it searches the web. New finds from them are checked by our team before they go public.</p>
+      {sites.length || weekly ? (
+        <div className="mt-1 mb-2 flex flex-wrap items-center gap-1.5">
+          {sites.map((site) => chip(siteLabel(site), () => setSites((prev) => prev.filter((s) => s !== site))))}
+          {weekly ? chip("Every week", () => setWeekly(false)) : null}
         </div>
       ) : null}
+      {from && from.categories.length > 1 ? (
+        <p className="mt-1 text-footnote text-ink-secondary">Last time this covered {audiences(from).toLowerCase()}. A new run covers one.</p>
+      ) : null}
+      {left ? <p className="mt-1 text-footnote text-ink-secondary tabular-nums">{left}</p> : null}
       <div className="mt-1 flex flex-wrap items-center gap-2">
-        <TargetSelect category={category} kinds={kinds} onCategory={setCategory} onKinds={setKinds} side={from ? "bottom" : "top"} />
-        <CountrySelect value={region} onChange={setRegion} side={from ? "bottom" : "top"} />
-        <Button
-          type="button"
-          size="sm"
-          variant="quiet"
-          icon={<Link2 />}
-          aria-label={sites.length ? `${sites.length} ${sites.length === 1 ? "site" : "sites"} to check first` : "Add sites to check first"}
-          title={sites.length ? undefined : "Add sites to check first"}
-          aria-expanded={showSites}
-          aria-controls={showSites ? `${uid}-sites` : undefined}
-          onClick={() => {
-            setShowSites((v) => !v)
-            if (!showSites) requestAnimationFrame(() => siteInput.current?.focus())
-          }}
-        >
-          {sites.length ? `${sites.length} ${sites.length === 1 ? "site" : "sites"}` : undefined}
-        </Button>
-        {from ? null : <Button
-          type="button"
-          size="sm"
-          variant="quiet"
-          icon={<Repeat />}
-          aria-label="Repeat weekly"
-          aria-pressed={weekly}
-          title={weekly ? "This scan will run again every week" : "Run this scan again every week"}
-          onClick={() => setWeekly((v) => !v)}
-          className={cn(weekly && "bg-forest-soft text-link hover:bg-forest-soft")}
-        />}
-        {showAllowance ? <span className="ml-auto"><AllowanceNote /></span> : null}
+        <TargetSelect category={category} kinds={kinds} onCategory={setCategory} onKinds={setKinds} />
+        <CountrySelect value={region} onChange={setRegion} className="pointer-coarse:h-control-md" />
+        <Popover onOpenChange={(open) => { if (!open) addSites(siteDraft) }}>
+          <PopoverTrigger asChild>
+            <Button size="sm" variant="quiet" iconOnly icon={<SlidersHorizontal />} aria-label="More options" data-tooltip="More options" />
+          </PopoverTrigger>
+          <PopoverContent align="end" collisionPadding={8} className="w-72 space-y-3 p-3">
+            {from ? null : (
+              <div className="flex h-9 items-center gap-2.5 text-callout text-ink pointer-coarse:h-control-md">
+                <span className="min-w-0 flex-1">Repeat every week</span>
+                <Switch checked={weekly} label="Repeat every week" onChange={setWeekly} />
+              </div>
+            )}
+            {sites.length < MAX_SITES ? (
+              <div className="space-y-1.5">
+                <label htmlFor={`${uid}-sites`} className="block text-callout font-medium text-ink">Check these sites first</label>
+                <Input
+                  id={`${uid}-sites`}
+                  inputMode="url"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={siteDraft}
+                  maxLength={2000}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    if (/[\s,]/.test(value.trim()) || /[\s,]$/.test(value)) addSites(value)
+                    else setSiteDraft(value)
+                  }}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addSites(siteDraft) } }}
+                  onBlur={() => addSites(siteDraft)}
+                  placeholder="ug.edu.gh/scholarships"
+                />
+              </div>
+            ) : null}
+          </PopoverContent>
+        </Popover>
         <Button
           type="submit"
           size="sm"
           variant="primary"
-          iconOnly
-          aria-label={blocked ? "No scans left for now" : from ? "Run again" : "Start scan"}
-          title={blocked ? "No scans left for now" : undefined}
+          aria-label={from ? "Run again" : "Start scan"}
           disabled={blocked || start.isPending}
           icon={start.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <ArrowUp />}
-          className={cn("size-9", !showAllowance && "ml-auto")}
-        />
+          className={cn("ml-auto", compact && "aspect-square px-0")}
+        >
+          {compact ? null : from ? "Run again" : "Start scan"}
+        </Button>
       </div>
     </form>
   )
@@ -707,10 +581,10 @@ function EditScanDialog({ scan, open, onOpenChange }: { scan: Scan; open: boolea
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl rounded-xl" onClose={() => onOpenChange(false)}>
         <DialogHeader>
-          <DialogTitle>Change this scan and run it again</DialogTitle>
+          <DialogTitle>Change and run again</DialogTitle>
         </DialogHeader>
         <DialogBody className="pb-6">
-          <ScanComposer from={scan} showAllowance onStarted={() => onOpenChange(false)} />
+          <ScanComposer from={scan} onStarted={() => onOpenChange(false)} />
         </DialogBody>
       </DialogContent>
     </Dialog>
@@ -734,17 +608,18 @@ function useRerunActions(scan: Scan): { actions: MenuAction[]; dialog: React.Rea
     actions: allowed
       ? [
           { label: "Run again", icon: <RotateCcw />, onSelect: () => rerun.mutate() },
-          { label: "Edit and run again", icon: <Pencil />, onSelect: () => setEditing(true) },
+          { label: "Change and run again", icon: <Pencil />, onSelect: () => setEditing(true) },
         ]
       : [],
     dialog: allowed ? <EditScanDialog scan={scan} open={editing} onOpenChange={setEditing} /> : null,
   }
 }
 
-/** Tell the agent what to change; it runs again on the same scan with that note. */
-function SteerBar({ scan, floating = false }: { scan: Scan; floating?: boolean }) {
+/** Runs the same scan again with the member's note. */
+function SteerBar({ scan }: { scan: Scan }) {
   const client = useQueryClient()
   const [prompt, setPrompt] = React.useState("")
+  const phone = useIsMobile()
   const running = scan.status === "running"
   const steer = useMutation({
     mutationFn: () => api.steerScan(scan.id, prompt.trim()),
@@ -760,52 +635,35 @@ function SteerBar({ scan, floating = false }: { scan: Scan; floating?: boolean }
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); send() }}
-      className={cn("flex items-end gap-2 rounded-lg border border-input-border bg-surface py-2 pr-2 pl-4", floating && "shadow-elevation-2")}
+      className="flex items-end gap-2 rounded-lg border border-input-border bg-surface py-2 pr-2 pl-4"
     >
-      <label htmlFor={`steer-${scan.id}`} className="sr-only">Tell the agent what to change</label>
+      <label htmlFor={`steer-${scan.id}`} className="sr-only">Ask for a change</label>
       <textarea
         id={`steer-${scan.id}`}
         rows={1}
         value={prompt}
         maxLength={2000}
-        disabled={running}
         onChange={(e) => setPrompt(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }}
-        placeholder={running ? "You can steer it once this scan finishes" : "Steer it, e.g. only programmes open to Ghanaian students"}
-        className="max-h-32 min-h-9 flex-1 resize-none bg-transparent py-1.5 text-body text-ink outline-none [field-sizing:content] placeholder:text-ink-tertiary disabled:cursor-not-allowed"
+        placeholder={phone ? "Ask for a change" : "Ask for a change, e.g. only programmes open to Ghanaian students"}
+        className="max-h-32 min-h-9 flex-1 resize-none bg-transparent py-1.5 text-body text-ink outline-none [field-sizing:content] placeholder:text-ink-tertiary"
       />
       <Button
         type="submit"
         size="sm"
-        variant="primary"
+        variant={prompt.trim() ? "primary" : "quiet"}
         iconOnly
-        aria-label="Send to the agent"
+        aria-label="Send"
         disabled={running || !prompt.trim() || steer.isPending}
         icon={steer.isPending ? <Loader2 className="motion-safe:animate-spin" /> : <ArrowUp />}
-        className="size-9"
       />
     </form>
   )
 }
 
-export function ScanDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const navigate = useNavigate()
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl rounded-xl" onClose={() => onOpenChange(false)}>
-        <DialogHeader>
-          <DialogTitle>Describe What Your're Looking for</DialogTitle>
-        </DialogHeader>
-        <DialogBody className="pb-6">
-          <ScanComposer showAllowance onStarted={() => { onOpenChange(false); navigate("/scans") }} />
-        </DialogBody>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function useScan(id: string) {
+function useScan(id: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["scan", id],
     queryFn: () => api.getScan(id),
     refetchInterval: ({ state: { data } }) =>
@@ -813,364 +671,48 @@ function useScan(id: string) {
   })
 }
 
-function ScanPanel({ scan, actions }: { scan: Scan; actions?: React.ReactNode }) {
-  const running = scan.status === "running"
-  const duration = formatDuration(scanElapsedMs(scan))
-  const status = STATUS[scan.status] ?? STATUS.pending
+function Finds({ finds, running }: { finds: ScanFind[]; running: boolean }) {
+  const tracked = useTrackedOpportunities()
   return (
-    <section aria-label={scanTitle(scan)} className={PANEL}>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-headline text-ink">
-            {actions ? (scanFocus(scan) ? `Focus on ${scanFocus(scan)}` : "Tasks") : <Link to={`/scans/${scan.id}`} className="hover:underline">{scanTitle(scan)}</Link>}
-          </h2>
-        </div>
-        <Chip tone={status.tone} icon={running ? <Loader2 className="motion-safe:animate-spin" aria-hidden="true" /> : undefined}>
-          {duration ? `${status.label} ${running ? "for" : "in"} ${duration}` : status.label}
-        </Chip>
-        {actions}
-      </div>
-      {scan.schedule_id || scan.opportunities_updated ? (
-        <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-footnote text-ink-secondary">
-          {scan.schedule_id ? (
-            <>
-              <Repeat aria-hidden="true" className="size-3.5 shrink-0 text-ink-tertiary" />
-              <span>{scan.kind === "scheduled" ? "Weekly run of your scan." : "Repeats every week."}</span>
-            </>
-          ) : null}
-          {scan.opportunities_updated ? (
-            <span>
-              Refreshed {scan.opportunities_updated} {scan.opportunities_updated === 1 ? "listing" : "listings"} already on Blesser with newer details
-            </span>
-          ) : null}
-        </p>
-      ) : null}
-      {scan.sites?.length ? (
-        <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-footnote text-ink-secondary">
-          <Link2 aria-hidden="true" className="size-3.5 shrink-0 text-ink-tertiary" />
-          <span>Checked first:</span>
-          {scan.sites.map((site) => (
-            <a key={site} href={site} target="_blank" rel="noopener noreferrer nofollow" className="truncate text-link hover:underline">
-              {siteLabel(site)}
-            </a>
-          ))}
-        </p>
-      ) : null}
-      <Finds finds={scan.finds ?? []} running={running} />
+    <section aria-live="polite">
+      <h3 className="sr-only">{running ? "Found so far" : "What it found"}</h3>
+      <ul onKeyDown={moveBetweenRows} className="divide-y divide-separator">
+        {finds.map((find, index) => (
+          <FindRow key={find.opportunity_id} find={find} applicationId={tracked.data?.[find.opportunity_id]} index={index} />
+        ))}
+      </ul>
     </section>
   )
 }
 
-export function ScanDetail() {
-  const { scanId = "" } = useParams<{ scanId: string }>()
-  const navigate = useNavigate()
-  const scan = useScan(scanId)
-  if (scan.isLoading) return <div className="h-40 animate-pulse rounded-lg bg-surface-sunk motion-reduce:animate-none" />
-  if (scan.isError || !scan.data)
-    return <ErrorState title="This scan didn't load" description="It may have been deleted." onRetry={() => void scan.refetch()} />
-  return (
-    <div className="bl-enter min-w-0 max-w-3xl mx-auto space-y-5">
-      <PageHeader
-        back={<Link to="/scans" className="hover:text-ink hover:underline">Back to Scans</Link>}
-        title={scanTitle(scan.data)}
-        description={`Started ${formatAgo(scan.data.created_at)}`}
-      />
-      <ScanBody scan={scan.data} onDeleted={() => navigate("/scans")} />
-    </div>
-  )
-}
-
-function ScanBody({ scan, onDeleted, log = true }: { scan: Scan; onDeleted: () => void; log?: boolean }) {
-  const client = useQueryClient()
-  const [confirmDelete, setConfirmDelete] = React.useState(false)
-  const refresh = (next: Scan) => {
-    client.setQueryData(["scan", scan.id], next)
-    void client.invalidateQueries({ queryKey: ["scans"] })
-  }
-  const cancel = useMutation({ mutationFn: () => api.cancelScan(scan.id), onSuccess: refresh, onError: (e) => toastError(e) })
-  const remove = useMutation({
-    mutationFn: () => api.deleteScan(scan.id),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ["scans"] })
-      toastSuccess("Scan deleted. What it found stays in the catalog.")
-      onDeleted()
-    },
-    onError: (e) => toastError(e),
-  })
-  const running = scan.status === "running"
-  const repeat = useRepeat(scan)
-  useTick(running)
-  const repeatAction: MenuAction[] = canRepeat(scan) ? [{ label: "Repeat weekly", icon: <Repeat />, onSelect: () => repeat.mutate() }] : []
-  const again = useRerunActions(scan)
-  return (
-    <div className="space-y-5">
-      {again.dialog}
-      <ScanPanel
-        scan={scan}
-        actions={running ? (
-          <>
-            <Button size="sm" variant="quiet" disabled={cancel.isPending} onClick={() => cancel.mutate()} icon={<span aria-hidden="true" className="size-3.5 rounded-[2px] bg-current" />}>Stop</Button>
-            {repeatAction.length ? <ActionMenuButton label="Scan actions" actions={repeatAction} /> : null}
-          </>
-        ) : (
-          <ActionMenuButton label="Scan actions" actions={[...again.actions, ...repeatAction, { label: "Delete scan", icon: <Trash2 />, danger: true, onSelect: () => setConfirmDelete(true) }]} />
-        )}
-      />
-      {log ? <SteerBar scan={scan} /> : null}
-      {log ? <ActivityLog tasks={scan.tasks ?? []} /> : null}
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent className="max-w-sm">
-          <DialogHeader>
-            <AlertDialogTitle className="type-title-3">Delete this scan?</AlertDialogTitle>
-            <AlertDialogDescription className="text-callout text-ink-secondary">Its activity log goes. The opportunities it saved stay in the catalog.</AlertDialogDescription>
-          </DialogHeader>
-          <DialogFooter className="pt-5">
-            <Button variant="quiet" onClick={() => setConfirmDelete(false)}>Cancel</Button>
-            <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>Delete scan</Button>
-          </DialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
-  )
-}
-
-const OPEN = { duration: 380, easing: LINEAR_OK ? springEasing(0.78) : "cubic-bezier(0.2, 0.9, 0.25, 1.05)" }
-const CLOSE = { duration: 300, easing: LINEAR_OK ? springEasing(0.92) : "cubic-bezier(0.3, 0.8, 0.3, 1)" }
-const RADIUS = 20
-
-type Box = { left: number; top: number; width: number; height: number }
-
-/**
- * The card grows into a panel over the canvas; no scrim, and the composer stays on top.
- * The panel keeps its final layout and is revealed through a window that grows from the
- * card's rect, so text never re-wraps mid-animation.
- */
-function ScanMorph({ id, from, onClosed, closeRef }: {
-  id: string
-  from: DOMRect | null
-  onClosed: () => void
-  closeRef: React.RefObject<(() => Promise<void>) | null>
-}) {
-  const frame = React.useRef<HTMLDivElement>(null)
-  const shell = React.useRef<HTMLDivElement>(null)
-  const content = React.useRef<HTMLDivElement>(null)
-  const body = React.useRef<HTMLDivElement>(null)
-  const scan = useScan(id)
-  const steerable = !!scan.data && (scan.data.kind ?? "member") !== "sources"
-  const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
-
-  const play = React.useCallback((rect: DOMRect, direction: "open" | "close") => {
-    const f = frame.current, s = shell.current, c = content.current
-    if (!f || !s || !c) return Promise.resolve()
-    const box = f.getBoundingClientRect()
-    const card: Box = { left: rect.left - box.left, top: rect.top - box.top, width: rect.width, height: rect.height }
-    const full: Box = { left: 0, top: 0, width: box.width, height: box.height }
-    const geo = (b: Box) => ({ left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` })
-    const win = (b: Box) => ({
-      transform: `translate(${b.left}px, ${b.top}px)`,
-      clipPath: `inset(0px ${box.width - b.width}px ${box.height - b.height}px 0px round ${RADIUS}px)`,
-    })
-    const [a, b] = direction === "open" ? [card, full] : [full, card]
-    const timing = { ...(direction === "open" ? OPEN : CLOSE), fill: "both" as const }
-    const fade = direction === "open"
-      ? c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, delay: 40, easing: "ease-out", fill: "both" })
-      : c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, delay: CLOSE.duration - 170, easing: "ease-in", fill: "both" })
-    const moves = [
-      s.animate([geo(a), geo(b)], timing),
-      c.animate([win(a), win(b)], timing),
-      fade,
-    ]
-    // A copy of the card rides in the growing shell and cross-fades with the panel.
-    const source = document.querySelector<HTMLElement>(`[data-scan-card="${id}"]`)
-    const ghost = source?.cloneNode(true) as HTMLElement | undefined
-    if (ghost) {
-      ghost.removeAttribute("data-scan-card")
-      ghost.classList.remove("invisible", "bl-pop")
-      Object.assign(ghost.style, { transform: "none", inset: "0 auto auto 0", border: "0", boxShadow: "none", background: "transparent", pointerEvents: "none" })
-      s.appendChild(ghost)
-      moves.push(direction === "open"
-        ? ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out", fill: "both" })
-        : ghost.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, delay: CLOSE.duration - 150, easing: "ease-in", fill: "both" }))
-    }
-    return Promise.all(moves.map((m) => m.finished)).then(() => {
-      ghost?.remove()
-      if (direction === "open") moves.forEach((m) => m.cancel())
-    })
-  }, [id])
-
-  React.useLayoutEffect(() => {
-    if (reduced || !from) return
-    void play(from, "open")
-  }, [from, play, reduced])
-
-  const closed = React.useRef<Promise<void> | null>(null)
-  const close = React.useCallback((): Promise<void> => {
-    if (closed.current) return closed.current
-    const card = document.querySelector(`[data-scan-card="${id}"]`)
-    const done = (!card || reduced ? Promise.resolve() : play(card.getBoundingClientRect(), "close")).catch(() => undefined).then(onClosed)
-    closed.current = done
-    return done
-  }, [id, onClosed, play, reduced])
-
-  React.useEffect(() => {
-    closeRef.current = close
-    return () => { if (closeRef.current === close) closeRef.current = null }
-  }, [close, closeRef])
-
-  React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[role=alertdialog],[role=menu]")) void close() }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [close])
-
-  React.useEffect(() => { content.current?.focus({ preventScroll: true }) }, [])
-
-  return (
-    <div ref={frame} className="pointer-events-none absolute inset-x-3 top-3 bottom-3 z-50 mx-auto max-w-[880px] sm:inset-x-6 sm:top-5 sm:bottom-5">
-      <div ref={shell} aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-lg border border-separator bg-surface shadow-elevation-3" />
-      <div
-        ref={content}
-        role="dialog"
-        aria-modal="false"
-        aria-label={scan.data ? scanTitle(scan.data) : "Scan"}
-        tabIndex={-1}
-        className="pointer-events-auto absolute inset-0 flex flex-col overflow-hidden rounded-lg outline-none"
-      >
-        <header className="flex shrink-0 items-start gap-3 border-b border-separator px-5 py-4">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-forest-soft text-link">
-            <Radar className="size-4" strokeWidth={1.75} aria-hidden="true" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate type-title-3 text-ink">{scan.data ? scanTitle(scan.data) : "Scan"}</h2>
-            {scan.data ? <p className="text-footnote text-ink-secondary">Started {formatAgo(scan.data.created_at)}</p> : null}
-          </div>
-          <Link
-            to={`/scans/${encodeURIComponent(id)}`}
-            aria-label="Open full page"
-            title="Open full page"
-            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-surface-sunk text-ink-secondary transition-colors hover:bg-separator hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            <Maximize2 className="size-4" aria-hidden="true" />
-          </Link>
-          <button type="button" aria-label="Close" onClick={() => void close()} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-surface-sunk text-ink-secondary transition-colors hover:bg-separator hover:text-ink focus-visible:outline-2 focus-visible:outline-focus">
-            <X className="size-4" />
-          </button>
-        </header>
-        <div ref={body} className="flex min-h-0 flex-1 flex-col">
-          <div className={cn("nice-scroll min-h-0 flex-1 overflow-y-auto p-5", steerable && "pb-24")}>
-            {scan.isLoading ? (
-              <div className="h-40 animate-pulse rounded-lg bg-surface-sunk motion-reduce:animate-none" />
-            ) : scan.isError || !scan.data ? (
-              <ErrorState title="This scan didn't load" description="It may have been deleted." onRetry={() => void scan.refetch()} />
-            ) : (
-              <ScanBody scan={scan.data} onDeleted={onClosed} log={false} />
-            )}
-          </div>
-          {steerable && scan.data ? (
-            <div className="relative z-20 h-0 shrink-0">
-              <div className="absolute inset-x-5 bottom-3">
-                <SteerBar scan={scan.data} floating />
-              </div>
-            </div>
-          ) : null}
-          {scan.data?.tasks?.length ? <DockedLog tasks={scan.data.tasks} container={body} /> : null}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-const FINDS_PREVIEW = 8
-
-function Finds({ finds, running }: { finds: ScanFind[]; running: boolean }) {
-  const [all, setAll] = React.useState(false)
-  const tracked = useTrackedOpportunities()
-  const shown = all ? finds : finds.slice(0, FINDS_PREVIEW)
-  return (
-    <div>
-      <div className="flex items-baseline gap-2" aria-live="polite">
-        <h3 className="text-callout font-semibold text-ink">{running ? "Found so far" : "Found"}</h3>
-        <span className="ml-auto text-footnote text-ink-tertiary tabular-nums">
-          {finds.length} {finds.length === 1 ? "opportunity" : "opportunities"}
-          {finds.length ? `, ${finds.filter((f) => f.source === "web").length} new to Blesser` : ""}
-        </span>
-      </div>
-      {shown.length ? (
-        <ul className="mt-1">
-          {shown.map((find, index) => (
-            <FindRow key={find.opportunity_id} find={find} tracking={!!tracked.data?.[find.opportunity_id]} index={index} />
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-1 text-footnote text-ink-secondary">{running ? "Finds appear here as the scan runs." : "This scan didn't find anything that fits yet."}</p>
-      )}
-      {finds.length > FINDS_PREVIEW ? (
-        <Button size="sm" variant="quiet" className="mt-1" aria-expanded={all} onClick={() => setAll((v) => !v)}>
-          {all ? "Show fewer" : `Show all ${finds.length}`}
-        </Button>
-      ) : null}
-    </div>
-  )
-}
-
-function FindRow({ find, tracking, index }: { find: ScanFind; tracking: boolean; index: number }) {
-  const track = useTrackOpportunity()
-  const fromWeb = find.source === "web"
-  const SourceIcon = fromWeb ? Globe : Database
-  const actions: MenuAction[] = []
-  if (find.official_url) actions.push({ label: "Official page", icon: <ArrowUpRight />, href: find.official_url })
-
-  return (
-    <ActionContextMenu actions={actions}>
-      <li
-        style={{ "--i": index } as React.CSSProperties}
-        className={cn(
-          "bl-enter relative grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 border-t border-separator py-2.5 first:border-t-0",
-          "-mx-2 rounded-sm px-2 hover:bg-highlight",
-        )}
-      >
-        <OpportunityArt seed={find.slug || find.opportunity_id} category={find.category ?? undefined} kind={find.kind ?? undefined} shape="square" className="size-9 rounded-sm" />
-        <div className="min-w-0">
-          <Link
-              to={`/opportunities/${encodeURIComponent(find.slug || find.opportunity_id)}`}
-              title={find.title}
-              className="block truncate text-callout font-semibold text-ink after:absolute after:inset-0 after:rounded-sm after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
-            >
-              {find.title}
-            </Link>
-          <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-caption font-medium text-ink-tertiary">
-            <span className="inline-flex min-w-0 items-center gap-1">
-              <SourceIcon aria-hidden="true" className="size-3.5 shrink-0" />
-              <span className="truncate">{fromWeb ? `Found on the web${find.source_domain ? `, ${find.source_domain}` : ""}` : "From the Blesser catalog"}</span>
-            </span>
-            {find.deadline_date ? <Countdown variant="text" daysLeft={daysUntil(find.deadline_date)} date={find.deadline_date} /> : null}
+function FindRow({ find, applicationId, index }: { find: ScanFind; applicationId: string | undefined; index: number }) {
+  const row = (
+    <li
+      style={{ "--i": index } as React.CSSProperties}
+      className="bl-enter relative -mx-5 flex items-center gap-3.5 px-5 py-3 hover:bg-highlight pointer-coarse:select-none @2xl:-mx-8 @2xl:px-8"
+    >
+      <DaysSun rolling={find.rolling} daysLeft={find.deadline_date ? daysUntil(find.deadline_date) : null} date={find.deadline_date} />
+      <div className="min-w-0 flex-1">
+        <Link
+          data-row
+          to={`/opportunities/${encodeURIComponent(find.slug || find.opportunity_id)}`}
+          className="line-clamp-3 text-headline text-ink wrap-anywhere after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+        >
+          {find.title}
+        </Link>
+        {find.source_domain || find.in_review ? (
+          <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 text-footnote text-ink-secondary">
+            {find.source_domain ? <span className="min-w-0 truncate">{find.source_domain}</span> : null}
+            {find.in_review ? <span data-tooltip="Only you can see this"><EyeOff aria-hidden="true" className="size-3.5" /><span className="sr-only">Only you can see this</span></span> : null}
           </p>
-        </div>
-        <div className="relative z-10 flex items-center gap-1.5">
-          {find.in_review ? <Chip tone="neutral">Only you</Chip> : find.is_new && !tracking ? <Chip tone="sun" className="max-sm:hidden">New</Chip> : null}
-          {tracking ? (
-            <Link to="/applications" className={cn(buttonVariants({ size: "sm", variant: "quiet" }), "text-link")}>
-              <Check aria-hidden="true" /> Tracking
-            </Link>
-          ) : (
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<Plus />}
-              disabled={track.isPending}
-              onClick={() => track.mutate(find.opportunity_id, {
-                onSuccess: () => toastSuccess("Added to your applications."),
-                onError: (err) => toastError(err, "Couldn't track this opportunity."),
-              })}
-            >
-              Track
-            </Button>
-          )}
-          {actions.length ? <ActionMenuButton actions={actions} label={`More for ${find.title}`} /> : null}
-        </div>
-      </li>
-    </ActionContextMenu>
+        ) : null}
+      </div>
+      <span className="relative z-10 -mr-2"><TrackToggle opp={{ id: find.opportunity_id, title: find.title }} applicationId={applicationId} /></span>
+    </li>
   )
+  return find.official_url
+    ? <ActionContextMenu actions={[{ label: "Official page", icon: <ArrowUpRight />, href: find.official_url }]}>{row}</ActionContextMenu>
+    : row
 }
 
 function taskName(task: ScanTask): string {
@@ -1190,13 +732,14 @@ const PREFIX: Record<string, { label: string; tone: string }> = {
 
 const LOG_HEIGHT_KEY = "blesser.scan-log-height"
 const LOG_MIN = 96
+const defaultLogHeight = () => (window.innerWidth < 640 ? 160 : 280)
 
 function DockedLog({ tasks, container }: { tasks: ScanTask[]; container: React.RefObject<HTMLDivElement | null> }) {
   const [height, setHeight] = React.useState(() => {
     try {
-      return Number(localStorage.getItem(LOG_HEIGHT_KEY)) || 280
+      return Number(localStorage.getItem(LOG_HEIGHT_KEY)) || defaultLogHeight()
     } catch {
-      return 280
+      return defaultLogHeight()
     }
   })
   const [dragging, setDragging] = React.useState(false)
@@ -1231,6 +774,7 @@ function DockedLog({ tasks, container }: { tasks: ScanTask[]; container: React.R
   }
 
   const shown = Math.min(height, max())
+  if (tasks.every((t) => !t.log.length)) return <div className="shrink-0"><ActivityLog tasks={tasks} docked bare /></div>
   return (
     <div style={{ height: shown }} className="relative flex shrink-0 flex-col">
       <div
@@ -1242,7 +786,7 @@ function DockedLog({ tasks, container }: { tasks: ScanTask[]; container: React.R
         aria-valuenow={shown}
         tabIndex={0}
         onPointerDown={drag}
-        onDoubleClick={() => commit(shown > LOG_MIN + 40 ? LOG_MIN : 280)}
+        onDoubleClick={() => commit(shown > LOG_MIN + 40 ? LOG_MIN : defaultLogHeight())}
         onKeyDown={(e) => {
           const step = e.shiftKey ? 80 : 24
           if (e.key === "ArrowUp") { e.preventDefault(); commit(shown + step) }
@@ -1257,7 +801,7 @@ function DockedLog({ tasks, container }: { tasks: ScanTask[]; container: React.R
   )
 }
 
-function ActivityLog({ tasks, docked = false }: { tasks: ScanTask[]; docked?: boolean }) {
+function ActivityLog({ tasks, docked = false, bare = false }: { tasks: ScanTask[]; docked?: boolean; bare?: boolean }) {
   const [picked, setPicked] = React.useState<string | null>(null)
   const [notes, setNotes] = React.useState(true)
   const scroller = React.useRef<HTMLOListElement>(null)
@@ -1272,10 +816,11 @@ function ActivityLog({ tasks, docked = false }: { tasks: ScanTask[]; docked?: bo
   }, [lines.length, current?.id])
 
   if (!current) return null
+  const empty = current.status === "pending" ? "waiting for this agent to start" : live ? "getting started" : "no steps recorded"
   return (
     <section aria-label="Activity log" className={cn("overflow-hidden bg-console text-console-ink", docked ? "flex h-full min-h-0 flex-col" : "rounded-lg shadow-elevation-1")}>
       <div className="flex flex-nowrap items-center gap-x-3 gap-y-2 border-b border-console-line bg-console-bar px-4 py-2.5">
-        <span className="flex items-center gap-2 font-mono text-[12px] text-console-dim">
+        <span className={cn("flex items-center gap-2 font-mono text-[12px] text-console-dim", docked && "sr-only")}>
           <span aria-hidden="true" className={cn("size-2 rounded-full", live ? "bg-console-ok motion-safe:animate-pulse" : "bg-console-line")} />
           activity.log
         </span>
@@ -1298,19 +843,17 @@ function ActivityLog({ tasks, docked = false }: { tasks: ScanTask[]; docked?: bo
             ))}
           </div>
         ) : null}
-        <button
+        {bare ? <span className="ml-auto truncate font-mono text-[12px] text-console-dim">{empty}</span> : <button
           type="button"
           aria-pressed={notes}
           onClick={() => setNotes((v) => !v)}
           className="ml-auto text-nowrap h-6 cursor-pointer rounded-[6px] px-2 font-mono text-[12px] text-console-dim transition-colors hover:text-console-ink focus-visible:outline-2 focus-visible:outline-focus aria-pressed:text-console-ink"
         >
           {notes ? "[x]" : "[ ]"} notes
-        </button>
+        </button>}
       </div>
-      {lines.length === 0 ? (
-        <p className="px-4 py-4 font-mono text-[12px] text-console-dim">
-          {current.status === "pending" ? "$ waiting for this agent to start" : "$ no steps recorded"}
-        </p>
+      {bare ? null : lines.length === 0 ? (
+        <p className="px-4 py-4 font-mono text-[12px] text-console-dim">$ {empty}</p>
       ) : (
         <ol
           ref={scroller}
@@ -1320,7 +863,7 @@ function ActivityLog({ tasks, docked = false }: { tasks: ScanTask[]; docked?: bo
           }}
           aria-label={`${taskName(current)} activity`}
           aria-live={live ? "polite" : undefined}
-          className={cn(docked ? "min-h-0 flex-1" : "max-h-[28rem]", "overflow-y-auto overscroll-contain px-4 py-3 font-mono text-[12px] leading-[20px] [scrollbar-color:var(--console-line)_transparent]")}
+          className={cn(docked ? "min-h-0 flex-1 md:pb-16" : "max-h-[28rem]", "overflow-y-auto overscroll-contain px-4 py-3 font-mono text-[12px] leading-[20px] [scrollbar-color:var(--console-line)_transparent]")}
         >
           {lines.map((line, i) => <LogRow key={i} line={line} />)}
           {live ? (

@@ -1,10 +1,11 @@
 import * as React from "react"
-import { Check, ChevronDown, Shapes } from "lucide-react"
+import { Check, ChevronDown } from "lucide-react"
 import { cn } from "@blesser/ui"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
-import { CATEGORIES, CATEGORY_LABELS, KIND_LABELS } from "../../lib/opportunities"
+import { CATEGORY_LABELS, KIND_LABELS } from "../../lib/opportunities"
 import { MAX_SCAN_KINDS, SCAN_KINDS, kindsPhrase } from "../../lib/scanKinds"
 import type { OpportunityCategory, OpportunityKind } from "../../lib/types"
+import { AudiencePicker } from "./AudiencePicker"
 
 /** Who a scan is for and up to three listing types, in one control named like the scan. */
 export function TargetSelect({ category, kinds, onCategory, onKinds, side = "bottom" }: {
@@ -16,7 +17,7 @@ export function TargetSelect({ category, kinds, onCategory, onKinds, side = "bot
 }) {
   const [open, setOpen] = React.useState(false)
   const full = kinds.length >= MAX_SCAN_KINDS
-  const shown = `${CATEGORY_LABELS[category]}, ${kinds.length ? kindsPhrase(kinds) : "any type"}`
+  const shown = kinds.length ? `${CATEGORY_LABELS[category]}, ${kindsPhrase(kinds)}` : CATEGORY_LABELS[category]
   const toggle = (kind: OpportunityKind) =>
     onKinds(kinds.includes(kind) ? kinds.filter((k) => k !== kind) : full ? kinds : [...kinds, kind])
   return (
@@ -25,44 +26,28 @@ export function TargetSelect({ category, kinds, onCategory, onKinds, side = "bot
         <button
           type="button"
           aria-label={`Looking for: ${shown}`}
-          className="flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-full border border-separator px-3 text-footnote font-medium text-ink transition-colors hover:border-input-border-hover focus-visible:outline-2 focus-visible:outline-focus"
+          className="flex h-8 min-w-0 pointer-coarse:h-control-md cursor-pointer items-center gap-1.5 rounded-full border border-separator px-3 text-footnote font-medium text-ink transition-colors hover:border-input-border-hover focus-visible:outline-2 focus-visible:outline-focus"
         >
-          <Shapes className="size-3.5 shrink-0 text-ink-tertiary" aria-hidden="true" />
           <span className="max-w-48 truncate">{shown}</span>
           <ChevronDown className="size-3.5 shrink-0 text-ink-tertiary" aria-hidden="true" />
         </button>
       </PopoverTrigger>
       <PopoverContent side={side} align="start" className="w-72 max-w-[calc(100vw-2rem)] p-1">
-        <div role="radiogroup" aria-label="Audience" className="m-1 flex rounded-full bg-surface-sunk p-0.5">
-          {CATEGORIES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              role="radio"
-              aria-checked={category === c}
-              onClick={() => onCategory(c)}
-              className={cn(
-                "h-7 flex-1 cursor-pointer rounded-full px-2 text-footnote font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-focus",
-                category === c ? "bg-surface text-ink shadow-elevation-1" : "text-ink-secondary hover:text-ink",
-              )}
-            >
-              {CATEGORY_LABELS[c]}
-            </button>
-          ))}
-        </div>
-        <p className="px-2 pt-1.5 pb-1 text-caption text-ink-tertiary">Pick up to {MAX_SCAN_KINDS} types, or none for any</p>
-        <ul role="listbox" aria-label="Listing types" aria-multiselectable="true" className="nice-scroll max-h-64 overflow-y-auto">
+        <AudiencePicker value={category} onChange={onCategory} className="m-1 bg-surface-sunk" checkedClass="bg-surface" />
+        <p className="px-2 pt-1.5 pb-1 text-caption text-ink-secondary">Up to {MAX_SCAN_KINDS} types</p>
+        <ul aria-label="Listing types" className="nice-scroll max-h-64 overflow-y-auto">
           {SCAN_KINDS.map((kind) => {
             const picked = kinds.includes(kind)
             const disabled = !picked && full
             return (
-              <li key={kind} role="option" aria-selected={picked} aria-disabled={disabled}>
+              <li key={kind}>
                 <button
                   type="button"
+                  aria-pressed={picked}
                   disabled={disabled}
                   onClick={() => toggle(kind)}
                   className={cn(
-                    "flex w-full cursor-pointer items-center gap-2.5 rounded-sm px-2 py-1.5 text-left text-callout transition-colors hover:bg-highlight focus-visible:bg-highlight focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+                    "flex w-full cursor-pointer items-center gap-2.5 rounded-sm px-2 py-1.5 text-left text-callout transition-colors pointer-coarse:min-h-control-md hover:bg-highlight focus-visible:bg-highlight focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
                     picked ? "text-ink" : "text-ink-secondary",
                   )}
                 >

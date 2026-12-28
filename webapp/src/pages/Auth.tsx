@@ -1,69 +1,49 @@
-import { Checkbox } from "../components/ui/checkbox"
 import * as React from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
-import { useAuth } from "../lib/auth"
+import { Button, Field, Input, buttonVariants } from "@blesser/ui"
+import { AuthResult, AuthShell, authLink } from "../components/auth/AuthShell"
+import { NewPassword } from "../components/auth/NewPassword"
+import { OAUTH_STATE_KEY, OAuthButtons } from "../components/auth/OAuthButtons"
+import { newPasswordError } from "../components/auth/password"
+import { PasswordInput } from "../components/auth/PasswordInput"
+import { LoadingScreen } from "../components/feedback/LoadingScreen"
+import { Checkbox } from "../components/ui/checkbox"
+import { Alert, AlertDescription } from "../components/ui/feedback"
 import * as api from "../lib/api"
 import { apiMessage } from "../lib/api"
+import { useAuth } from "../lib/auth"
 import { toastError, toastSuccess } from "../lib/toast"
 import { authHref, trackAfterAuth, trackParam, trackedMessage, trackedTitle } from "../lib/track"
-import { CheckCircle2, MailCheck } from "lucide-react"
-import { Button, Field, Input, LOGO, Logo, Wordmark } from "@blesser/ui"
-import { Alert, AlertDescription } from "../components/ui/feedback"
-import { OAUTH_STATE_KEY, OAuthButtons } from "../components/auth/OAuthButtons"
-import { PasswordInput } from "../components/auth/PasswordInput"
+import type { AuthUser } from "../lib/types"
 
-// Desktop only: phones never request the photo.
-function AuthPhoto() {
+const emailProblem = (input: HTMLInputElement | null) =>
+  !input || input.validity.valid ? undefined : input.validity.valueMissing ? "Enter your email." : "Enter a full email address, like ama@example.com."
+
+const isDeadLink = (err: unknown) => err instanceof api.ApiError && err.status === 400
+
+const mainButton = buttonVariants({ variant: "primary", size: "lg", className: "w-full" })
+
+function EmailField({ value, error, onChange, inputRef, autoFocus }: {
+  value: string
+  error?: string
+  onChange: (value: string) => void
+  inputRef: React.Ref<HTMLInputElement>
+  autoFocus?: boolean
+}) {
   return (
-    <picture>
-      <source media="(min-width: 1024px)" srcSet="/auth/coding-together.webp" type="image/webp" />
-      <img
-        src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="
-        alt=""
-        width={1200}
-        height={800}
-        className="absolute inset-0 h-full w-full object-cover object-right"
-      />
-    </picture>
+    <Field label="Email" error={error}>
+      <Input ref={inputRef} type="email" autoComplete="email" required autoFocus={autoFocus} value={value} onChange={(e) => onChange(e.target.value)} />
+    </Field>
   )
 }
 
-function AuthShell({
-  title,
-  subtitle,
-  children,
-}: {
-  title: string
-  subtitle: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-2 lg:gap-4 lg:p-4">
-      <div aria-hidden="true" className="relative hidden overflow-hidden rounded-lg bg-surface-sunk lg:block">
-        <AuthPhoto />
-        <svg viewBox="0 0 32 32" className="relative inset-[7.5%] size-[85%]" fill="none" strokeWidth={4} strokeLinejoin="round">
-          <g transform={LOGO.fill}>
-            <path d="M9 17.2a7 7 0 0 1 14 0" stroke="var(--sun)" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-            <path d={LOGO.steps} stroke="#ffffff" vectorEffect="non-scaling-stroke" />
-          </g>
-        </svg>
-      </div>
-      <div className="mx-auto flex min-h-dvh w-full max-w-[448px] flex-col justify-center gap-6 px-4 py-8 lg:min-h-[calc(100dvh-2rem)]">
-        <div className="flex w-full flex-col items-center gap-4 text-center">
-          <Link to="/" aria-label="Blesser" className="inline-flex items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">
-            <Logo title="" className="size-9" />
-            <Wordmark className="text-[30px]" />
-          </Link>
-          <h1 className="type-title-2 text-ink">{title}</h1>
-        </div>
-        <div className="space-y-4 rounded-lg border border-separator bg-surface p-6">
-          {children}
-        </div>
-        <p className="text-center text-callout text-ink-secondary">{subtitle}</p>
-      </div>
-    </div>
-  )
+function FormError({ message }: { message: string | null }) {
+  return message ? (
+    <Alert variant="destructive">
+      <AlertDescription>{message}</AlertDescription>
+    </Alert>
+  ) : null
 }
 
 /** Where a signed-in visitor goes from the auth pages: ?track= tracks first and opens Applications, else ?next=. */
@@ -109,19 +89,27 @@ function useAfterAuth() {
   return { next, track, claim, finish }
 }
 
-/** Email/password sign-in; lands on ?next= or the dossier. Errors show the backend message. */
+/** Email/password sign-in; lands on ?next= or the feed. Errors show the backend message. */
 export function Login() {
   const { ready, signIn } = useAuth()
   const [searchParams] = useSearchParams()
   const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
+  const [problems, setProblems] = React.useState<{ email?: string; password?: string }>({})
   const [busy, setBusy] = React.useState(false)
-  const [err, setErr] = React.useState<string | null>(null)
+  const [err, setErr] = React.useState<string | null>(searchParams.get("oauth_error"))
+  const emailRef = React.useRef<HTMLInputElement>(null)
+  const passwordRef = React.useRef<HTMLInputElement>(null)
   const { next, track, claim, finish } = useAfterAuth()
-  const oauthError = searchParams.get("oauth_error")
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
+    const found = { email: emailProblem(emailRef.current), password: password ? undefined : "Enter your password." }
+    setProblems(found)
+    if (found.email || found.password) {
+      ;(found.email ? emailRef : passwordRef).current?.focus()
+      return
+    }
     setBusy(true)
     setErr(null)
     claim(true)
@@ -136,54 +124,45 @@ export function Login() {
     await finish()
   }
 
-  if (!ready) return null
+  if (!ready) return <LoadingScreen />
   return (
-    <AuthShell
-      title="Welcome back"
-      subtitle={
-        <>
-          No account yet?{" "}
-          <Link to={authHref("/register", { next, track })} className="font-semibold text-link hover:underline">
-            Create one
-          </Link>
-        </>
-      }
-    >
-      {oauthError && (
-        <Alert variant="destructive">
-          <AlertDescription>{oauthError}</AlertDescription>
-        </Alert>
-      )}
+    <AuthShell title="Sign in">
       <OAuthButtons next={track ? authHref("/login", { track }) : next} />
-      <form onSubmit={onSubmit} className="space-y-3">
-        <Field label="Email">
-          <Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </Field>
-        <div className="flex justify-end">
-          <Link
-            to={`/forgot-password${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ""}`}
-            className="-mb-2 text-footnote font-semibold text-link hover:underline"
-          >
-            Forgot password?
-          </Link>
-        </div>
-        <Field label="Password">
+      <form noValidate onSubmit={onSubmit} className="space-y-4">
+        <EmailField
+          inputRef={emailRef}
+          value={email}
+          error={problems.email}
+          onChange={(value) => {
+            setEmail(value)
+            setProblems((p) => ({ ...p, email: undefined }))
+          }}
+        />
+        <Field label="Password" error={problems.password}>
           <PasswordInput
+            ref={passwordRef}
             autoComplete="current-password"
             required
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              setProblems((p) => ({ ...p, password: undefined }))
+            }}
           />
         </Field>
-        {err && (
-          <Alert variant="destructive">
-            <AlertDescription>{err}</AlertDescription>
-          </Alert>
-        )}
-        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
+        <FormError message={err} />
+        <Button type="submit" variant="primary" size="lg" className="mt-2 w-full" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </Button>
       </form>
+      <div className="flex flex-wrap justify-between gap-x-4">
+        <Link to={authHref("/register", { next, track })} className={authLink}>
+          Create an account
+        </Link>
+        <Link to={`/forgot-password${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ""}`} className={authLink}>
+          Forgot password?
+        </Link>
+      </div>
     </AuthShell>
   )
 }
@@ -194,12 +173,27 @@ export function Register() {
   const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [agreed, setAgreed] = React.useState(false)
+  const [needsAgreement, setNeedsAgreement] = React.useState(false)
+  const [emailError, setEmailError] = React.useState<string>()
+  const [checked, setChecked] = React.useState(false)
+  const emailRef = React.useRef<HTMLInputElement>(null)
+  const passwordRef = React.useRef<HTMLInputElement>(null)
+  const agreeRef = React.useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = React.useState(false)
   const [err, setErr] = React.useState<string | null>(null)
   const { next, track, claim, finish } = useAfterAuth()
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
+    const badEmail = emailProblem(emailRef.current)
+    const badPassword = newPasswordError(password)
+    setEmailError(badEmail)
+    setChecked(true)
+    setNeedsAgreement(!agreed)
+    if (badEmail || badPassword || !agreed) {
+      ;(badEmail ? emailRef : badPassword ? passwordRef : agreeRef).current?.focus()
+      return
+    }
     setBusy(true)
     setErr(null)
     claim(true)
@@ -215,55 +209,58 @@ export function Register() {
     await finish(track ? { title: await trackedTitle(track) } : undefined)
   }
 
-  if (!ready) return null
+  if (!ready) return <LoadingScreen />
   return (
-    <AuthShell
-      title="Create your account"
-      subtitle={
-        <>
-          Already have an account?{" "}
-          <Link to={authHref("/login", { next, track })} className="font-semibold text-link hover:underline">
-            Sign in
-          </Link>
-        </>
-      }
-    >
+    <AuthShell title="Create your account">
       <OAuthButtons next={track ? authHref("/login", { track }) : next} />
-      <form onSubmit={onSubmit} className="space-y-3">
-        <Field label="Email">
-          <Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </Field>
-        <Field label="Password">
-          <PasswordInput
-            autoComplete="new-password"
-            required
-            minLength={8}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </Field>
-        <label className="flex items-start gap-2 text-footnote text-ink-secondary">
-          <Checkbox
-            required
-            className="mt-0.5"
-            checked={agreed}
-            onCheckedChange={(value) => setAgreed(value === true)}
-          />
-          <span>
-            I agree to the{" "}
-            <Link to="/terms" target="_blank" className="font-semibold text-link hover:underline">Terms</Link> and the{" "}
-            <Link to="/privacy" target="_blank" className="font-semibold text-link hover:underline">Privacy notice</Link>.
-          </span>
-        </label>
-        {err && (
-          <Alert variant="destructive">
-            <AlertDescription>{err}</AlertDescription>
-          </Alert>
-        )}
-        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy || !agreed}>
+      <form noValidate onSubmit={onSubmit} className="space-y-4">
+        <EmailField
+          inputRef={emailRef}
+          value={email}
+          error={emailError}
+          onChange={(value) => {
+            setEmail(value)
+            setEmailError(undefined)
+          }}
+        />
+        <NewPassword ref={passwordRef} label="Password" value={password} onChange={setPassword} showError={checked} />
+        <div className="space-y-1.5">
+          <label className="flex items-start gap-2.5 text-callout text-ink-secondary">
+            <Checkbox
+              ref={agreeRef}
+              aria-required
+              aria-invalid={needsAgreement || undefined}
+              aria-describedby={needsAgreement ? "agree-error" : undefined}
+              className="mt-0.5 aria-invalid:border-critical"
+              checked={agreed}
+              onCheckedChange={(value) => {
+                setAgreed(value === true)
+                setNeedsAgreement(false)
+              }}
+            />
+            <span>
+              I agree to the{" "}
+              <Link to="/terms" target="_blank" className="font-semibold text-link hover:underline">Terms</Link> and the{" "}
+              <Link to="/privacy" target="_blank" className="font-semibold text-link hover:underline">Privacy notice</Link>.
+            </span>
+          </label>
+          {needsAgreement ? (
+            <p id="agree-error" className="text-footnote font-medium text-critical">
+              Tick the box to agree before you create your account.
+            </p>
+          ) : null}
+        </div>
+        <FormError message={err} />
+        <Button type="submit" variant="primary" size="lg" className="mt-2 w-full" disabled={busy}>
           {busy ? "Creating…" : "Create account"}
         </Button>
       </form>
+      <p className="text-callout text-ink-secondary">
+        Already have an account?{" "}
+        <Link to={authHref("/login", { next, track })} className={authLink}>
+          Sign in
+        </Link>
+      </p>
     </AuthShell>
   )
 }
@@ -272,12 +269,20 @@ export function Register() {
 export function ForgotPassword() {
   const [searchParams] = useSearchParams()
   const [email, setEmail] = React.useState(searchParams.get("email") ?? "")
+  const [emailError, setEmailError] = React.useState<string>()
   const [busy, setBusy] = React.useState(false)
   const [sent, setSent] = React.useState(false)
   const [err, setErr] = React.useState<string | null>(null)
+  const emailRef = React.useRef<HTMLInputElement>(null)
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
+    const bad = emailProblem(emailRef.current)
+    setEmailError(bad)
+    if (bad) {
+      emailRef.current?.focus()
+      return
+    }
     setBusy(true)
     setErr(null)
     try {
@@ -290,38 +295,32 @@ export function ForgotPassword() {
     }
   }
 
+  if (sent) {
+    return (
+      <AuthResult title="Check your email" action={<Button size="lg" className="w-full" onClick={() => setSent(false)}>Use another email</Button>}>
+        If <span className="font-semibold text-ink">{email.trim()}</span> has an account, a reset link is on its way. It works once and expires in 30 minutes.
+      </AuthResult>
+    )
+  }
   return (
-    <AuthShell
-      title="Reset your password"
-      subtitle={<Link to="/login" className="font-semibold text-link hover:underline">Back to sign in</Link>}
-    >
-      {sent ? (
-        <div className="space-y-2 text-center">
-          <MailCheck className="mx-auto size-10 text-link" strokeWidth={1.75} aria-hidden />
-          <p className="text-headline text-ink">Check your email</p>
-          <p className="text-callout text-ink-secondary">
-            If an account exists for <span className="font-medium text-ink">{email.trim()}</span>, a reset
-            link is on its way. It works once and expires in 30 minutes.
-          </p>
-        </div>
-      ) : (
-        <form onSubmit={onSubmit} className="space-y-3">
-          <p className="text-callout text-ink-secondary">
-            Enter your account's email and we'll send you a link to choose a new password.
-          </p>
-          <Field label="Email">
-            <Input type="email" autoComplete="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
-          </Field>
-          {err && (
-            <Alert variant="destructive">
-              <AlertDescription>{err}</AlertDescription>
-            </Alert>
-          )}
-          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
-            {busy ? "Sending…" : "Send reset link"}
-          </Button>
-        </form>
-      )}
+    <AuthShell title="Reset your password">
+      <form noValidate onSubmit={onSubmit} className="space-y-4">
+        <EmailField
+          inputRef={emailRef}
+          autoFocus
+          value={email}
+          error={emailError}
+          onChange={(value) => {
+            setEmail(value)
+            setEmailError(undefined)
+          }}
+        />
+        <FormError message={err} />
+        <Button type="submit" variant="primary" size="lg" className="mt-2 w-full" disabled={busy}>
+          {busy ? "Sending…" : "Email me a reset link"}
+        </Button>
+      </form>
+      <Link to="/login" className={authLink}>Back to sign in</Link>
     </AuthShell>
   )
 }
@@ -331,66 +330,51 @@ export function ResetPassword() {
   const [searchParams] = useSearchParams()
   const token = searchParams.get("token") ?? ""
   const [password, setPassword] = React.useState("")
-  const [confirm, setConfirm] = React.useState("")
+  const [checked, setChecked] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
-  const [done, setDone] = React.useState(false)
+  const [state, setState] = React.useState<"form" | "done" | "dead">(token ? "form" : "dead")
   const [err, setErr] = React.useState<string | null>(null)
-  const mismatch = confirm !== "" && confirm !== password
+  const passwordRef = React.useRef<HTMLInputElement>(null)
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (mismatch || password.length < 8) return
+    setChecked(true)
+    if (newPasswordError(password)) {
+      passwordRef.current?.focus()
+      return
+    }
     setBusy(true)
     setErr(null)
     try {
       await api.resetPassword(token, password)
-      setDone(true)
+      setState("done")
     } catch (e2) {
-      setErr(apiMessage(e2))
+      if (isDeadLink(e2)) setState("dead")
+      else setErr(apiMessage(e2))
     } finally {
       setBusy(false)
     }
   }
 
+  if (state === "done") {
+    return (
+      <AuthResult title="Password changed" action={<Link to="/login" className={mainButton}>Sign in</Link>}>
+        Every device was signed out.
+      </AuthResult>
+    )
+  }
+  if (state === "dead") {
+    return <AuthResult title="This reset link doesn't work any more" action={<Link to="/forgot-password" className={mainButton}>Get a new link</Link>} />
+  }
   return (
-    <AuthShell
-      title="Choose a new password"
-      subtitle={<Link to="/login" className="font-semibold text-link hover:underline">Back to sign in</Link>}
-    >
-      {done ? (
-        <div className="space-y-3 text-center">
-          <CheckCircle2 className="mx-auto size-10 text-positive" aria-hidden />
-          <p className="text-headline text-ink">Password updated</p>
-          <p className="text-callout text-ink-secondary">For safety, every device was signed out.</p>
-          <Link to="/login" className="inline-block text-callout font-semibold text-link hover:underline">Sign in</Link>
-        </div>
-      ) : !token ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            This link is missing its token. <Link to="/forgot-password" className="underline">Request a new one</Link>.
-          </AlertDescription>
-        </Alert>
-      ) : (
-        <form onSubmit={onSubmit} className="space-y-3">
-          <Field label="New password">
-            <PasswordInput autoComplete="new-password" required minLength={8} autoFocus value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
-          </Field>
-          <Field label="Confirm new password">
-            <PasswordInput autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-          </Field>
-          {mismatch && <p className="text-footnote font-medium text-critical">Passwords don't match.</p>}
-          {err && (
-            <Alert variant="destructive">
-              <AlertDescription>
-                {err} {err.includes("expired") && <Link to="/forgot-password" className="underline">Get a new link</Link>}
-              </AlertDescription>
-            </Alert>
-          )}
-          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy || mismatch || password.length < 8}>
-            {busy ? "Saving…" : "Set new password"}
-          </Button>
-        </form>
-      )}
+    <AuthShell title="Choose a new password">
+      <form noValidate onSubmit={onSubmit} className="space-y-4">
+        <NewPassword ref={passwordRef} label="New password" autoFocus value={password} onChange={setPassword} showError={checked} />
+        <FormError message={err} />
+        <Button type="submit" variant="primary" size="lg" className="mt-2 w-full" disabled={busy}>
+          {busy ? "Saving…" : "Save password"}
+        </Button>
+      </form>
     </AuthShell>
   )
 }
@@ -399,45 +383,79 @@ export function ResetPassword() {
 export function VerifyEmail() {
   const [searchParams] = useSearchParams()
   const token = searchParams.get("token") ?? ""
-  const { user, updateUser } = useAuth()
-  const [state, setState] = React.useState<"working" | "done" | "error">(token ? "working" : "error")
-  const [err, setErr] = React.useState<string | null>(token ? null : "This link is missing its token.")
+  const { user, ready, updateUser } = useAuth()
+  const [state, setState] = React.useState<"working" | "dead" | "failed">(token ? "working" : "dead")
+  const [confirmed, setConfirmed] = React.useState<AuthUser | null>(null)
+  const [err, setErr] = React.useState<string | null>(null)
+  const [sent, setSent] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
   const started = React.useRef(false)
+
+  const verify = React.useCallback(() => {
+    setState("working")
+    setErr(null)
+    api
+      .verifyEmail(token)
+      .then(setConfirmed)
+      .catch((e2) => {
+        if (isDeadLink(e2)) return setState("dead")
+        setErr(apiMessage(e2))
+        setState("failed")
+      })
+  }, [token])
 
   React.useEffect(() => {
     if (!token || started.current) return
     started.current = true
-    api
-      .verifyEmail(token)
-      .then((fresh) => {
-        if (user && user.id === fresh.id) updateUser(fresh)
-        setState("done")
-      })
-      .catch((e2) => {
-        setErr(apiMessage(e2))
-        setState("error")
-      })
-  }, [token, user, updateUser])
+    verify()
+  }, [token, verify])
 
+  React.useEffect(() => {
+    if (confirmed && user && user.id === confirmed.id && !user.email_verified) updateUser(confirmed)
+  }, [confirmed, user, updateUser])
+
+  async function resend() {
+    setBusy(true)
+    setErr(null)
+    try {
+      await api.resendVerification()
+      setSent(true)
+    } catch (e2) {
+      setErr(apiMessage(e2))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!ready || (state === "working" && !confirmed)) return <LoadingScreen />
+  if (confirmed || (state === "dead" && user?.email_verified)) {
+    return <AuthResult title="Your email is confirmed" action={<Link to={user ? "/opportunities" : "/login"} className={mainButton}>{user ? "Open Blesser" : "Sign in"}</Link>} />
+  }
+  if (state === "failed") {
+    return (
+      <AuthResult title="Your email isn't confirmed yet" action={<Button variant="primary" size="lg" className="w-full" onClick={verify}>Try again</Button>}>
+        {err}
+      </AuthResult>
+    )
+  }
+  if (sent) {
+    return (
+      <AuthResult title="Check your email" action={<Link to="/opportunities" className={buttonVariants({ size: "lg", className: "w-full" })}>Open Blesser</Link>}>
+        A new link is on its way to <span className="font-semibold text-ink">{user?.email}</span>.
+      </AuthResult>
+    )
+  }
   return (
-    <AuthShell
-      title="Confirm your email"
-      subtitle={<Link to={user ? "/new" : "/login"} className="font-semibold text-link hover:underline">{user ? "Back to Blesser" : "Sign in"}</Link>}
-    >
-      {state === "working" ? (
-        <p className="text-center text-callout text-ink-secondary">Confirming…</p>
-      ) : state === "done" ? (
-        <div className="space-y-2 text-center">
-          <CheckCircle2 className="mx-auto size-10 text-positive" aria-hidden />
-          <p className="text-headline text-ink">Email confirmed</p>
-          <p className="text-callout text-ink-secondary">Thanks. Everything in your account is unlocked.</p>
-        </div>
+    <AuthShell title={token ? "This link doesn't work any more" : "Confirm your email"}>
+      {user ? (
+        <>
+          <FormError message={err} />
+          <Button variant="primary" size="lg" className="w-full" disabled={busy} onClick={() => void resend()}>
+            {busy ? "Sending…" : "Send a new link"}
+          </Button>
+        </>
       ) : (
-        <Alert variant="destructive">
-          <AlertDescription>
-            {err} {user ? "Resend it from the banner in the app." : "Sign in to request a new one."}
-          </AlertDescription>
-        </Alert>
+        <Link to={authHref("/login", { next: "/verify-email" })} className={mainButton}>Sign in to get a new link</Link>
       )}
     </AuthShell>
   )
@@ -447,48 +465,40 @@ export function VerifyEmail() {
 export function UnsubscribeEmail() {
   const [searchParams] = useSearchParams()
   const token = searchParams.get("token") ?? ""
-  const { user } = useAuth()
-  const [state, setState] = React.useState<"idle" | "working" | "done" | "error">(token ? "idle" : "error")
+  const [state, setState] = React.useState<"idle" | "working" | "done" | "dead">(token ? "idle" : "dead")
   const [label, setLabel] = React.useState("")
-  const [err, setErr] = React.useState<string | null>(token ? null : "This link is missing its token.")
+  const [err, setErr] = React.useState<string | null>(null)
 
   async function confirm() {
     setState("working")
+    setErr(null)
     try {
       const result = await api.unsubscribeNotificationEmail(token)
       setLabel(result.label)
       setState("done")
     } catch (e2) {
+      if (isDeadLink(e2)) return setState("dead")
       setErr(apiMessage(e2))
-      setState("error")
+      setState("idle")
     }
   }
 
+  if (state === "done") {
+    return (
+      <AuthResult title="You're unsubscribed" action={<Link to="/settings/notifications" className={buttonVariants({ size: "lg", className: "w-full" })}>Email settings</Link>}>
+        {label ? `"${label}" emails have stopped.` : null}
+      </AuthResult>
+    )
+  }
+  if (state === "dead") {
+    return <AuthResult title="This unsubscribe link doesn't work any more" action={<Link to="/settings/notifications" className={mainButton}>Open email settings</Link>} />
+  }
   return (
-    <AuthShell
-      title="Email notifications"
-      subtitle={<Link to={user ? "/settings/notifications" : "/login"} className="font-semibold text-link hover:underline">{user ? "Notification settings" : "Sign in"}</Link>}
-    >
-      {state === "done" ? (
-        <div className="space-y-2 text-center">
-          <CheckCircle2 className="mx-auto size-10 text-positive" aria-hidden />
-          <p className="text-headline text-ink">Unsubscribed</p>
-          <p className="text-callout text-ink-secondary">
-            No more {label ? `"${label}"` : "of these"} emails. Turn them back on any time in Settings, Notifications.
-          </p>
-        </div>
-      ) : state === "error" ? (
-        <Alert variant="destructive">
-          <AlertDescription>{err} You can change email settings in Settings, Notifications.</AlertDescription>
-        </Alert>
-      ) : (
-        <div className="space-y-3 text-center">
-          <p className="text-callout text-ink-secondary">Stop emails like the one you followed this link from?</p>
-          <Button variant="primary" onClick={confirm} disabled={state === "working"}>
-            {state === "working" ? "Unsubscribing…" : "Unsubscribe"}
-          </Button>
-        </div>
-      )}
+    <AuthShell title="Stop getting these emails?">
+      <FormError message={err} />
+      <Button variant="primary" size="lg" className="w-full" onClick={() => void confirm()} disabled={state === "working"}>
+        {state === "working" ? "Unsubscribing…" : "Unsubscribe"}
+      </Button>
     </AuthShell>
   )
 }
@@ -503,6 +513,8 @@ export function OAuthCallback() {
   const [password, setPassword] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [err, setErr] = React.useState<string | null>(null)
+  const [missing, setMissing] = React.useState(false)
+  const passwordRef = React.useRef<HTMLInputElement>(null)
   const started = React.useRef(false)
 
   React.useEffect(() => {
@@ -543,6 +555,11 @@ export function OAuthCallback() {
   async function onLink(e: React.FormEvent) {
     e.preventDefault()
     if (!link) return
+    if (!password) {
+      setMissing(true)
+      passwordRef.current?.focus()
+      return
+    }
     setBusy(true)
     setErr(null)
     try {
@@ -555,38 +572,36 @@ export function OAuthCallback() {
     }
   }
 
-  if (!link) {
-    return (
-      <AuthShell title="Signing you in" subtitle={<Link to="/login" className="font-semibold text-link hover:underline">Back to sign in</Link>}>
-        <p className="text-center text-callout text-ink-secondary">Finishing sign-in…</p>
-      </AuthShell>
-    )
-  }
+  if (!link) return <LoadingScreen />
+  const { email, provider: name } = link.data
   return (
-    <AuthShell
-      title={`Link ${link.data.provider}`}
-      subtitle={<Link to="/login" className="font-semibold text-link hover:underline">Cancel</Link>}
-    >
-      <form onSubmit={onLink} className="space-y-3">
-        <p className="text-callout text-ink-secondary">
-          <span className="font-medium text-ink">{link.data.email}</span> already has a Blesser account.
-          Enter its password once to link {link.data.provider}; after that you can use either to sign in.
-        </p>
-        <Field label="Password">
-          <PasswordInput autoComplete="current-password" required autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
+    <AuthShell title={`Link ${name} to your account`}>
+      <p className="text-body text-ink-secondary [overflow-wrap:anywhere]">
+        <span className="font-semibold text-ink">{email}</span> already has a Blesser account. Enter its password once, then use either to sign in.
+      </p>
+      <form noValidate onSubmit={onLink} className="space-y-4">
+        <Field label="Password" error={missing ? "Enter your password." : undefined}>
+          <PasswordInput
+            ref={passwordRef}
+            autoComplete="current-password"
+            required
+            autoFocus
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              setMissing(false)
+            }}
+          />
         </Field>
-        {err && (
-          <Alert variant="destructive">
-            <AlertDescription>{err}</AlertDescription>
-          </Alert>
-        )}
-        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy || !password}>
-          {busy ? "Linking…" : `Link ${link.data.provider} and sign in`}
+        <FormError message={err} />
+        <Button type="submit" variant="primary" size="lg" className="mt-2 w-full" disabled={busy}>
+          {busy ? "Linking…" : `Link ${name} and sign in`}
         </Button>
-        <p className="text-center text-footnote text-ink-secondary">
-          Forgot it? <Link to={`/forgot-password?email=${encodeURIComponent(link.data.email)}`} className="font-semibold text-link hover:underline">Reset your password</Link>
-        </p>
       </form>
+      <div className="flex flex-wrap justify-between gap-x-4">
+        <Link to="/login" className={authLink}>Cancel</Link>
+        <Link to={`/forgot-password?email=${encodeURIComponent(email)}`} className={authLink}>Forgot password?</Link>
+      </div>
     </AuthShell>
   )
 }

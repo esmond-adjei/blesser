@@ -8,7 +8,6 @@ export interface ChipView extends ContextChip {
 export interface PageContextValue {
   chips: ChipView[]
   toggle: (key: string) => void
-  dismiss: (key: string) => void
   attachSelection: (text: string) => void
   /** The context for the next question, then clears what was a one-off. */
   take: () => UiContext | undefined

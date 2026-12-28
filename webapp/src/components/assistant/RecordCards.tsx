@@ -1,22 +1,26 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { utcMs } from "../../lib/format"
-import { Award, Bookmark, Clock, Briefcase, FileText, FolderOpen, Globe, Link2, ListChecks, MessageSquareText, Radar, Settings2, UserRound } from "lucide-react"
-import { cn, formatDay } from "@blesser/ui"
+import { ArrowUpRight, Bookmark, Clock, FileText, FolderOpen, Globe, Link2, ListChecks, MessageSquareText, Settings2, UserRound, type LucideIcon } from "lucide-react"
+import { DaysSun, buttonVariants, cn } from "@blesser/ui"
 import { useQuery } from "@tanstack/react-query"
 import * as api from "../../lib/api"
+import { STATUS_LABEL, useApplications } from "../../lib/applications"
 import type { AssistantSource } from "../../lib/assistant"
+import { countdownFor, useTrackedOpportunities } from "../../lib/opportunities"
+import { moveBetweenRows } from "../../lib/rows"
+import type { NavName } from "../layout/nav"
+import { NavIcon } from "../layout/navIcons"
+import { AppMark } from "../applications/parts"
+import { TrackToggle } from "../opportunities/actions"
 
-const RECORD_ICONS: Record<AssistantSource["kind"], typeof Briefcase> = {
-  opportunity: Award,
-  application: Briefcase,
+const NAV_ICONS: Partial<Record<AssistantSource["kind"], NavName>> = { opportunity: "opportunities", find: "opportunities", application: "applications", scan: "scans" }
+const RECORD_ICONS: Partial<Record<AssistantSource["kind"], LucideIcon>> = {
   todo: ListChecks,
   project: FolderOpen,
   document: FileText,
   answer: MessageSquareText,
   web: Globe,
-  scan: Radar,
-  find: Award,
   site: Link2,
   saved_search: Bookmark,
   profile: UserRound,
@@ -24,15 +28,7 @@ const RECORD_ICONS: Record<AssistantSource["kind"], typeof Briefcase> = {
   scan_limit: Clock,
 }
 
-function recordDetail(source: AssistantSource) {
-  const opp = source.opportunity
-  if (!opp) return source.detail
-  const due = opp.rolling ? "Rolling" : opp.deadline_date ? `Due ${formatDay(opp.deadline_date)}` : ""
-  return [opp.organization, due].filter(Boolean).join(", ")
-}
-
-const SHOWN_RECORDS = 10
-const MAX_SINGLE_COLUMN = 3
+const SHOWN_RECORDS = 6
 
 function groupByKind(sources: AssistantSource[]) {
   const groups = new Map<AssistantSource["kind"], AssistantSource[]>()
@@ -45,18 +41,18 @@ export function RecordCards({ sources: given, onOpen }: { sources: AssistantSour
   const [all, setAll] = useState(false)
   const notices = given.filter((s) => s.kind === "scan_limit")
   const sources = given.filter((s) => s.kind !== "scan_limit")
-  const shown = all ? sources : sources.slice(0, SHOWN_RECORDS)
+  const shown = all || sources.length === SHOWN_RECORDS + 1 ? sources : sources.slice(0, SHOWN_RECORDS)
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       {notices.map((notice) => <ScanLimitCard key={notice.key} notice={notice} />)}
       {groupByKind(shown).map((group) => (
-        <ul key={group[0].kind} className={cn("grid gap-2", group.length > MAX_SINGLE_COLUMN && "@md/chat:grid-cols-2")} aria-label="Records">
-          {group.map((source) => <li key={source.key} className="min-w-0"><RecordCard source={source} onOpen={onOpen} /></li>)}
+        <ul key={group[0].kind} aria-label="Records" onKeyDown={moveBetweenRows} className="divide-y divide-separator overflow-hidden rounded-lg border border-separator bg-surface">
+          {group.map((source) => <RecordRow key={source.key} source={source} onOpen={onOpen} />)}
         </ul>
       ))}
-      {sources.length > SHOWN_RECORDS && !all ? (
-        <button type="button" onClick={() => setAll(true)} className="cursor-pointer self-start text-footnote font-semibold text-link hover:underline">
-          Show {sources.length - SHOWN_RECORDS} more
+      {shown.length < sources.length ? (
+        <button type="button" onClick={() => setAll(true)} className="min-h-6 cursor-pointer self-start text-footnote font-semibold text-link hover:underline pointer-coarse:min-h-11">
+          Show {sources.length - shown.length} more
         </button>
       ) : null}
     </div>
@@ -73,7 +69,7 @@ function useScanDetail(source: AssistantSource) {
     queryKey: ["scan", source.id],
     queryFn: () => api.getScan(source.id),
     enabled: source.kind === "scan",
-    refetchInterval: ({ state: { data } }) => (data && data.status !== "running" ? false : 5000),
+    refetchInterval: ({ state }) => (state.status !== "error" && state.data?.status === "running" ? 5000 : false),
   })
   if (!live.data) return source.detail
   const found = live.data.opportunities_found ?? live.data.opportunities_added
@@ -81,28 +77,49 @@ function useScanDetail(source: AssistantSource) {
   return live.data.status === "running" || !found ? status : `${status}, ${found} found`
 }
 
-function RecordCard({ source, onOpen }: { source: AssistantSource; onOpen: (source: AssistantSource) => void }) {
+function hostOf(url: string | null) {
+  try { return url ? new URL(url).hostname.replace(/^www\./, "") : "" } catch { return "" }
+}
+
+const PRESS = "cursor-pointer text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+
+function RecordRow({ source, onOpen }: { source: AssistantSource; onOpen: (source: AssistantSource) => void }) {
   const Icon = RECORD_ICONS[source.kind]
+  const opp = source.opportunity
+  const outside = source.kind === "web" || source.kind === "find"
   const scanDetail = useScanDetail(source)
-  const detail = source.kind === "scan" ? scanDetail : recordDetail(source)
-  const body = (
-    <>
-      <span className={cn("grid size-10 shrink-0 place-items-center rounded-md", source.kind === "todo" ? "bg-sun-soft text-ink" : "bg-forest-soft/40 text-link")}>
-        <Icon className="size-[18px]" aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-callout font-semibold text-ink">{source.title}</span>
-        {detail ? <span className="block truncate text-footnote text-ink-secondary">{detail}</span> : null}
-      </span>
-    </>
+  const apps = useApplications()
+  const tracked = useTrackedOpportunities()
+  const app = source.kind === "application" ? apps.data?.find((row) => row.id === source.id) : undefined
+  const detail = opp ? opp.organization
+    : app ? app.organization
+    : source.kind === "scan" ? scanDetail
+    : outside ? source.detail || hostOf(source.url)
+    : source.detail
+  return (
+    <li className={cn("relative flex items-center gap-3.5 px-3.5 py-3", (!outside || source.url) && "transition-colors duration-100 hover:bg-highlight")}>
+      {opp ? <DaysSun {...countdownFor(opp)} /> : app ? <AppMark app={app} /> : (
+        <span className={cn("grid shrink-0 place-items-center rounded-full bg-neutral-soft text-neutral-ink", source.kind === "application" ? "size-13" : "size-10")}>
+          {Icon ? <Icon className="size-[18px]" aria-hidden="true" /> : <NavIcon name={NAV_ICONS[source.kind] ?? "opportunities"} className="size-[18px]" />}
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <h3 className="line-clamp-3 text-headline text-ink wrap-anywhere">
+          {!outside ? <button type="button" data-row onClick={() => onOpen(source)} className={PRESS}>{source.title}</button>
+            : source.url ? <a data-row href={source.url} target="_blank" rel="noreferrer noopener" className={PRESS}>{source.title}</a>
+            : source.title}
+        </h3>
+        {detail || app ? (
+          <p className="mt-0.5 flex min-w-0 gap-3 text-footnote text-ink-secondary">
+            {detail ? <span className="min-w-0 truncate">{detail}</span> : null}
+            {app ? <span className="shrink-0 text-ink">{STATUS_LABEL[app.status]}</span> : null}
+          </p>
+        ) : null}
+      </div>
+      {opp ? <span className="relative z-1 -mr-1.5"><TrackToggle opp={opp} applicationId={tracked.data?.[opp.id]} /></span>
+        : outside && source.url ? <ArrowUpRight className="size-4 shrink-0 text-ink-secondary" aria-hidden="true" /> : null}
+    </li>
   )
-  const card = "bl-pop flex h-full w-full items-center gap-3 rounded-lg border border-separator bg-surface p-3 text-left shadow-elevation-1 cursor-pointer transition-[box-shadow,border-color] hover:border-input-border-hover hover:shadow-elevation-2 focus-visible:outline-2 focus-visible:outline-focus"
-  if (source.kind === "web") {
-    return source.url
-      ? <a href={source.url} target="_blank" rel="noreferrer noopener" className={card}>{body}</a>
-      : <div className={cn(card, "cursor-default")}>{body}</div>
-  }
-  return <button type="button" onClick={() => onOpen(source)} className={card}>{body}</button>
 }
 
 /** Out of scans: when the next one frees up, counting down live. */
@@ -120,22 +137,15 @@ function ScanLimitCard({ notice }: { notice: AssistantSource }) {
   const time = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
   const today = new Date(at).toDateString() === new Date(now).toDateString()
   return (
-    <div role="status" className="flex min-w-0 items-start gap-3 rounded-lg border border-separator bg-surface p-3.5">
-      <span className={cn("grid size-10 shrink-0 place-items-center rounded-md", waiting ? "bg-sun-soft text-ink" : "bg-forest-soft/40 text-link")}>
-        <Clock className="size-4" aria-hidden="true" />
+    <div role="status" className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-2 rounded-lg border border-separator bg-surface px-3.5 py-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-neutral-soft text-neutral-ink">
+        <Clock className="size-[18px]" aria-hidden="true" />
       </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-callout font-semibold text-ink">{waiting ? notice.title : "You can scan again"}</p>
-        <p className="text-footnote text-ink-secondary">
-          {waiting
-            ? `Your next scan frees up ${today ? "" : "tomorrow "}at ${time}, in ${wait}.`
-            : "You have room for another scan now."}
-        </p>
-        <p className="mt-0.5 text-caption text-ink-tertiary">{notice.detail}</p>
+      <div className="min-w-0 flex-1 basis-40">
+        <p className="text-headline text-ink">{waiting ? notice.title : "You can scan again"}</p>
+        {waiting ? <p className="text-footnote text-ink-secondary">Next scan {today ? "" : "tomorrow "}at {time}, in {wait}</p> : null}
       </div>
-      <Link to="/scans" className="shrink-0 self-center rounded-full px-3 py-1.5 text-footnote font-semibold text-link hover:bg-highlight focus-visible:outline-2 focus-visible:outline-focus">
-        {waiting ? "View scans" : "Start a scan"}
-      </Link>
+      <Link to="/scans" className={buttonVariants({ size: "sm", variant: "secondary" })}>{waiting ? "View scans" : "Start a scan"}</Link>
     </div>
   )
 }

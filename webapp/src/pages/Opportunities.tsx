@@ -1,28 +1,19 @@
-import { Checkbox } from "../components/ui/checkbox"
+import { DateField } from "../components/ui/date-field"
+import { Select } from "../components/ui/select"
 import * as React from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { useQueryClient } from "@tanstack/react-query"
 import {
-  ArrowUpRight,
   Bookmark,
   BookmarkPlus,
   Check,
-  CalendarPlus,
-  Download,
   Link2,
-  ListPlus,
   Loader2,
-  Lock,
-  PanelRightOpen,
   MapPin,
   Plus,
+  RefreshCw,
   Search,
   Settings2,
-  Share2,
-  SlidersHorizontal,
-  Sparkles,
   Target,
-  X,
 } from "lucide-react"
 import * as api from "../lib/api"
 import {
@@ -31,18 +22,15 @@ import {
   KINDS,
   KIND_LABELS,
   countdownFor,
-  googleCalendarUrl,
   isCategory,
   isKind,
   useOpportunities,
   useOpportunity,
   useTodoMutations,
-  useTrackOpportunity,
   useTrackedOpportunities,
 } from "../lib/opportunities"
-import { useApplicationMutations } from "../lib/applications"
-import { deadlineParts, sectionize, useLastVisit } from "../lib/feed"
-import { formatAgo } from "../lib/format"
+import { offerOf, placeOf, sectionize, useLastVisit } from "../lib/feed"
+import { describeLink, toLink } from "../lib/parseSources"
 import {
   ALERTS,
   ALERT_LABELS,
@@ -58,32 +46,29 @@ import { toastError, toastSuccess } from "../lib/toast"
 import type { AlertFrequency, Opportunity, OpportunityCategory, OpportunityKind, OpportunitySort, SavedSearch, SearchFilters } from "../lib/types"
 import {
   Button,
-  Countdown,
+  DaysSun,
   Field,
   Input,
-  OpportunityArt,
-  Select,
   Textarea,
   buttonVariants,
-  chipVariants,
   cn,
 } from "@blesser/ui"
 import {
   Dialog,
   DialogBody,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "../components/ui/dialog"
-import { EmptyState, ErrorState } from "../components/feedback/EmptyState"
+import { Centred } from "../components/feedback/Centred"
+import { ErrorState } from "../components/feedback/EmptyState"
 import { Skeleton, SkeletonStack } from "../components/ui/feedback"
 import { Segmented } from "../components/layout/PageHeader"
+import { NavIcon } from "../components/layout/navIcons"
 import { useShellHeader } from "../components/layout/shellHeader"
 import { ShareDialog } from "../components/share/ShareDialog"
-import { ActionContextMenu, ActionMenuButton, type MenuAction } from "../components/ui/menu"
-import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover"
+import { ActionContextMenu } from "../components/ui/menu"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -91,11 +76,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu"
-import { ConfirmDialog } from "../components/kit/parts"
-import { ScanDialog } from "./Scans"
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "../components/ui/shadcn/sheet"
-import discoverArt from "../assets/illustrations/discover.webp"
+import { Switch } from "../components/settings/controls"
+import { OpportunityView } from "../components/opportunities/OpportunityView"
+import { Markers, TrackToggle, secondaryActions, type OpportunityHandlers } from "../components/opportunities/actions"
+import { Sheet, SheetContent, SheetTitle } from "../components/ui/shadcn/sheet"
+import { ActiveFilters, FiltersButton } from "../components/layout/Toolbar"
+import { moveBetweenRows } from "../lib/rows"
 import { useIsMobile } from "../hooks/use-mobile"
+import { useSplit } from "../hooks/use-split"
 
 const SORTS: { value: OpportunitySort; label: string }[] = [
   { value: "for_you", label: "For you" },
@@ -105,9 +93,6 @@ const SORTS: { value: OpportunitySort; label: string }[] = [
 ]
 
 const isSort = (value: string): value is OpportunitySort => SORTS.some((s) => s.value === value)
-
-const COLUMN = "mx-auto w-full max-w-[47.5rem]"
-const FLOATING_MENU_BUTTON = "size-8 rounded-full bg-surface-sunk text-ink-secondary hover:bg-separator hover:text-ink"
 
 export function Opportunities() {
   const [query, setQuery] = useUrlParam("q")
@@ -122,6 +107,8 @@ export function Opportunities() {
   const [hideParam, setHide] = useUrlParam("hide")
   const [mineParam, setMine] = useUrlParam("mine")
   const drawer = useDrawerParam()
+  const phone = useIsMobile()
+  const [root, split] = useSplit(920)
   const category = isCategory(categoryParam) ? categoryParam : undefined
   const kind = isKind(kindParam) ? kindParam : undefined
   const hideTracked = hideParam === "tracked"
@@ -154,9 +141,9 @@ export function Opportunities() {
       categories: !category && audiences.length < CATEGORIES.length ? audiences : undefined,
       mine: mineParam ? true : undefined,
       kind,
-    country: country || undefined,
-    sort,
-    closing_within: soonParam ? 14 : undefined,
+      country: country || undefined,
+      sort,
+      closing_within: soonParam ? 14 : undefined,
       new: newParam ? true : undefined,
       include_closed: closedParam ? true : undefined,
     },
@@ -168,11 +155,10 @@ export function Opportunities() {
   const sections = sectionize(shown, sort, lastVisit)
 
   const [todoFor, setTodoFor] = React.useState<Opportunity | null>(null)
-  const [scanOpen, setScanOpen] = React.useState(false)
   const [submitOpen, setSubmitOpen] = React.useState(false)
   const [shareFor, setShareFor] = React.useState<Opportunity | null>(null)
   const handlers: OpportunityHandlers = {
-    onOpen: (opp) => drawer.open(opp.id),
+    onOpen: (opp) => drawer.open(opp.id, split),
     onTodo: setTodoFor,
     onShare: setShareFor,
   }
@@ -190,22 +176,32 @@ export function Opportunities() {
   const current = saved.data?.find((s) => sameFilters(s.filters, filters))
   useSavedSearchLink(saved.data)
 
-  const header = React.useMemo(
-    () => ({
-      title: "Opportunities",
-      actions: (
-        <>
-          <Button size="sm" variant="quiet" icon={<Plus />} data-tooltip="Share an opportunity you know about" onClick={() => setSubmitOpen(true)}>
-            <span className="max-sm:sr-only">Share one</span>
-          </Button>
-          <Button size="sm" variant="primary" icon={<Sparkles />} onClick={() => setScanOpen(true)}>
-            Find more
-          </Button>
-        </>
-      ),
-    }),
-    [setSubmitOpen, setScanOpen],
+  const navigate = useNavigate()
+  const searchWeb = () => navigate("/scans", { state: { focus: query, category, kind, region: country } })
+  const submitting = React.useRef(false)
+  const actions = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant={split ? "secondary" : "primary"} iconOnly icon={<Plus />} aria-label="Add opportunities" data-tooltip="Add opportunities" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        collisionPadding={8}
+        className="w-60"
+        onCloseAutoFocus={(e) => {
+          // Opened only now, so the closing menu can't take focus from the dialog.
+          if (!submitting.current) return
+          e.preventDefault()
+          submitting.current = false
+          setSubmitOpen(true)
+        }}
+      >
+        <DropdownMenuItem onSelect={searchWeb}><NavIcon name="scans" />Search the web</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => { submitting.current = true }}><Link2 />Submit a link</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
+  const header = React.useMemo(() => ({ title: "Opportunities", actions, bare: true }), [split, query, category, kind, country]) // eslint-disable-line react-hooks/exhaustive-deps
   useShellHeader(header)
 
   const [, setParams] = useSearchParams()
@@ -228,36 +224,25 @@ export function Opportunities() {
       { replace: true },
     )
 
-  // Section headings stick just under the control bar, whose height changes as it wraps.
-  const barRef = React.useRef<HTMLDivElement>(null)
-  const [barHeight, setBarHeight] = React.useState(0)
-  React.useLayoutEffect(() => {
-    const el = barRef.current
-    if (!el) return
-    const observer = new ResizeObserver(() => setBarHeight(el.offsetHeight))
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
-
-  const sortOptions = SORTS.filter((s) => s.value !== "relevance" || query).map((s) => (
-    <option key={s.value} value={s.value}>
-      {s.label}
-    </option>
-  ))
-  const offsets = sections.map((_, i) => sections.slice(0, i).reduce((n, s) => n + s.items.length, 0))
+  const sortOptions = SORTS.filter((s) => s.value !== "relevance" || query)
+  // A new search moves on from an open listing it no longer includes.
+  const kept = drawer.id && (!filtered || shown.some((o) => o.id === drawer.id)) ? drawer.id : null
+  const selected = kept ?? (split ? shown[0]?.id : undefined) ?? null
+  const views = { tracked: tracked.data, onTodo: setTodoFor, onShare: setShareFor }
   return (
-    <div className={cn(COLUMN, "pb-16")}>
-      <div ref={barRef} className="sticky top-0 z-20 -mx-3 -mt-2 space-y-2 bg-canvas px-3 pt-2 pb-3 sm:-mx-6 sm:px-6 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:bg-linear-to-b after:from-canvas after:to-transparent after:content-[''] after:h-3">
+    <div ref={root} className="@container flex min-h-0 flex-1 flex-col">
+      <h1 className="sr-only max-md:hidden">Opportunities</h1>
+      <div className="shrink-0 space-y-2 border-b border-separator px-4 py-3 md:px-5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-0 flex-1 basis-32">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-tertiary" />
+          <div className="relative min-w-0 flex-1 max-sm:basis-32 @max-4xl:sm:basis-full">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-ink-tertiary" />
             <Input
               type="search"
               aria-label="Search opportunities"
-              placeholder="Search name, funder, sector"
+              placeholder={phone ? "Search" : "Search opportunities"}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              className="h-control-sm w-full pr-10 pl-9 text-callout"
+              className="h-control-md w-full bg-transparent pr-11 pl-10 text-body"
             />
             <SavedSearchesMenu
               searches={saved.data ?? []}
@@ -279,10 +264,8 @@ export function Opportunities() {
           ) : null}
           <FiltersPopover
             count={active.length}
-            sort={
-              <Select aria-label="Sort" className="h-control-sm text-footnote" value={sort} onChange={(e) => setSort(e.target.value)}>
-                {sortOptions}
-              </Select>
+            sort={split ? null :
+              <Select aria-label="Sort" size="sm" value={sort} onChange={setSort} options={sortOptions} />
             }
             kind={kind}
             onKind={setKind}
@@ -294,129 +277,188 @@ export function Opportunities() {
               { label: "Hide tracked", on: hideTracked, set: (on) => setHide(on ? "tracked" : "") },
             ]}
           />
-          <Select
-            aria-label="Sort"
-            className="h-control-sm w-40 min-w-0 shrink-0 text-footnote max-sm:hidden"
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-          >
-            {sortOptions}
-          </Select>
+          {split ? <Select aria-label="Sort" className="w-44 shrink-0 text-callout" value={sort} onChange={setSort} options={sortOptions} /> : null}
+          <div className="ml-auto flex items-center gap-1 max-md:hidden">{actions}</div>
         </div>
-        {active.length ? (
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Active filters">
-            {active.map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                onClick={() => clearFilters([f.key])}
-                aria-label={`Remove filter: ${f.label}`}
-                className={cn(
-                  chipVariants({ tone: "forest" }),
-                  "h-7 cursor-pointer pr-1.5 transition-colors hover:bg-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
-                )}
-              >
-                {f.label}
-                <X aria-hidden="true" />
-              </button>
-            ))}
-            {active.length > 1 ? (
-              <button
-                type="button"
-                onClick={() => clearFilters(active.map((f) => f.key))}
-                className="cursor-pointer px-1.5 text-footnote text-link hover:underline"
-              >
-                Clear all
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        <ActiveFilters filters={active} onClear={clearFilters} />
       </div>
 
-      {sort === "for_you" && profile.data && !profile.data.saved ? (
-        <div className="mb-4 flex flex-col gap-3 rounded-lg bg-forest-soft px-4 py-3 sm:flex-row sm:items-center">
-          <Target aria-hidden="true" className="hidden size-5 shrink-0 text-link sm:block" />
-          <p className="min-w-0 flex-1 text-footnote text-ink">
-            Set up your feed and this list puts the best fits first. You can also get alerts when new ones are added.
-          </p>
-          <Link to="/settings/matching" className={cn(buttonVariants({ size: "sm", variant: "brand" }))}>
-            Set it up
-          </Link>
-        </div>
-      ) : null}
-
-      {list.isLoading ? (
-        <ul className="space-y-3 pt-2" aria-busy="true">
-          {Array.from({ length: 5 }, (_, i) => (
-            <li key={i} className="flex gap-4 rounded-lg bg-surface p-4 shadow-elevation-1 sm:p-5">
-              <Skeleton className="size-12 shrink-0 rounded-md max-sm:hidden" />
-              <div className="min-w-0 flex-1 space-y-2.5">
-                <Skeleton className="h-5 w-2/3" />
-                <Skeleton className="h-3.5 w-1/3" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-3.5 w-1/2" />
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : list.isError ? (
-        <ErrorState title="Opportunities didn't load" description="Check your connection and try again." onRetry={() => void list.refetch()} />
-      ) : shown.length === 0 && !list.hasNextPage ? (
-        <EmptyState
-          title={mineParam && active.length === 1 && !query && !category ? "Your scans haven't found anything here yet" : filtered ? "Nothing matches these filters" : "No opportunities yet"}
-          description={mineParam ? "Send agents to look for new ones and what they find shows here." : "Send agents to look for new ones, or share one you know about."}
+      {list.isError ? (
+        <Centred error title="Opportunities didn't load" action={<Button icon={<RefreshCw />} onClick={() => void list.refetch()}>Try again</Button>} />
+      ) : !list.isPending && shown.length === 0 && !list.hasNextPage ? (
+        <Centred
+          title={mineParam && active.length === 1 && !query && !category ? "Your scans haven't found anything yet" : filtered ? "Nothing matches" : "No opportunities yet"}
           action={
-            <Button size="sm" onClick={() => setScanOpen(true)} icon={<Sparkles />}>
-              Find more
-            </Button>
+            <>
+              {filtered ? (
+                <Button size="sm" variant="quiet" onClick={() => clearFilters(["q", "category", ...active.map((f) => f.key)])}>
+                  Clear filters
+                </Button>
+              ) : null}
+              <Button size="sm" onClick={searchWeb} icon={<NavIcon name="scans" />}>
+                Search the web
+              </Button>
+            </>
           }
         />
       ) : (
-        <>
-          {sections.map((section, si) => (
-            <section key={section.key} aria-label={section.title || "Opportunities"}>
-              {section.title ? (
-                <h2 style={{ top: barHeight }} className="sticky z-10 -mx-3 mb-5 bg-canvas px-3 pt-3 pb-2 sm:-mx-6 sm:px-6 text-footnote font-semibold text-ink-secondary after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:bg-linear-to-b after:from-canvas after:to-transparent after:content-[''] after:h-5">
-                  {section.title}
-                </h2>
-              ) : null}
-              <ul className={cn("space-y-3 pb-4", !section.title && "pt-5")}>
-                {section.items.map((opp, i) => (
-                  <FeedCard
-                    key={opp.id}
-                    index={offsets[si] + i}
-                    opp={opp}
-                    applicationId={tracked.data?.[opp.id]}
-                    showAudience={!category && audiences.length > 1}
-                    {...handlers}
-                  />
+        <div className="flex min-h-0 flex-1">
+          <div className={cn("nice-scroll min-h-0 min-w-0 overflow-y-auto overscroll-contain", split ? "w-[27rem] shrink-0 border-r border-separator" : "flex-1")}>
+            {sort === "for_you" && profile.data && !profile.data.saved ? (
+              <div className="flex items-center gap-3 border-b border-separator bg-panel px-4 py-3 md:px-5">
+                <Target aria-hidden="true" className="size-5 shrink-0 text-link" />
+                <p className="min-w-0 flex-1 text-callout text-ink">Tell us what fits you</p>
+                <Link to="/settings/matching" className={cn(buttonVariants({ size: "sm" }))}>Set up</Link>
+              </div>
+            ) : null}
+            {list.isPending ? <ListSkeleton /> : (
+              <div onKeyDown={moveBetweenRows} className="md:pb-24">
+                {sections.map((section) => (
+                  <section key={section.key} aria-label={section.title || "Opportunities"}>
+                    {section.title ? (
+                      <h2 className="sticky top-0 z-10 bg-canvas px-4 pt-4 pb-2 text-headline text-ink md:px-5">{section.title}</h2>
+                    ) : <h2 className="sr-only">Results</h2>}
+                    <ul className="divide-y divide-separator">
+                      {section.items.map((opp) => (
+                        <OpportunityRow
+                          key={opp.id}
+                          opp={opp}
+                          applicationId={tracked.data?.[opp.id]}
+                          selected={split && opp.id === selected}
+                          {...handlers}
+                        />
+                      ))}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
-            </section>
-          ))}
-          {list.hasNextPage ? (
-            <LoadMore
-              onLoad={() => void list.fetchNextPage()}
-              loading={list.isFetchingNextPage}
-              failed={list.isFetchNextPageError}
-            />
-          ) : null}
-        </>
+                {list.hasNextPage ? (
+                  <LoadMore onLoad={() => void list.fetchNextPage()} loading={list.isFetchingNextPage} failed={list.isFetchNextPageError} />
+                ) : null}
+              </div>
+            )}
+          </div>
+          {split ? <ReadingPane id={selected} {...views} /> : null}
+        </div>
       )}
 
-      <OpportunityDetail
-        id={drawer.id}
-        tracked={tracked.data}
-        onClose={drawer.close}
-        onTodo={setTodoFor}
-        onShare={setShareFor}
-      />
+      <OpportunityDetail id={split ? null : drawer.id} onClose={drawer.close} {...views} />
       <TodoDialog opp={todoFor} onClose={() => setTodoFor(null)} />
-      <ScanDialog open={scanOpen} onOpenChange={setScanOpen} />
-      <SubmitDialog open={submitOpen} onOpenChange={setSubmitOpen} />
+      <SubmitDialog audience={category ?? chosen[0] ?? "startup"} open={submitOpen} onOpenChange={setSubmitOpen} />
       <ShareDialog opp={shareFor} onClose={() => setShareFor(null)} />
       <SaveSearchDialog open={saveOpen} filters={filters} onOpenChange={setSaveOpen} />
     </div>
+  )
+}
+
+function OpportunityRow({ opp, applicationId, selected, onOpen, onTodo, onShare }: OpportunityHandlers & {
+  opp: Opportunity
+  applicationId: string | undefined
+  selected: boolean
+}) {
+  const offer = offerOf(opp.benefits)
+  const place = placeOf(opp.location)
+  return (
+    <ActionContextMenu actions={secondaryActions(opp, { onTodo, onShare })}>
+      <li className={cn("relative flex gap-3.5 px-4 py-4 transition-colors duration-100 pointer-coarse:select-none md:px-5", selected ? "bg-forest-soft" : "hover:bg-highlight")}>
+        <DaysSun {...countdownFor(opp)} />
+        <div className="min-w-0 flex-1">
+          <h3 className="line-clamp-3 text-headline text-ink wrap-anywhere">
+            <button
+              type="button"
+              data-row
+              aria-current={selected || undefined}
+              onClick={() => onOpen?.(opp)}
+              className="cursor-pointer text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+            >
+              {opp.title}
+            </button>
+          </h3>
+          {opp.organization ? <p className="mt-0.5 truncate text-callout font-normal text-ink-secondary">{opp.organization}</p> : null}
+          {offer ? <p className="mt-1 line-clamp-2 text-callout text-ink wrap-anywhere">{offer}</p> : null}
+          <div className="mt-1 flex items-center gap-3">
+            <p className="flex min-w-0 flex-1 items-center gap-1 text-footnote text-ink-secondary">
+              {place ? <MapPin aria-hidden="true" className="size-3.5 shrink-0" /> : null}
+              <span className="truncate">{place || (KIND_LABELS[opp.kind] ?? opp.kind)}</span>
+            </p>
+            <Markers opp={opp} />
+            <span className="relative z-10 -my-1.5 -mr-2"><TrackToggle opp={opp} applicationId={applicationId} /></span>
+          </div>
+        </div>
+      </li>
+    </ActionContextMenu>
+  )
+}
+
+function ListSkeleton() {
+  return (
+    <ul className="divide-y divide-separator" aria-busy="true" aria-label="Loading opportunities">
+      {Array.from({ length: 7 }, (_, i) => (
+        <li key={i} className="flex gap-3.5 px-4 py-4 md:px-5">
+          <Skeleton className="size-13 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-2.5 pt-1">
+            <Skeleton className="h-4 w-4/5" />
+            <Skeleton className="h-3.5 w-full" />
+            <Skeleton className="h-3.5 w-1/3" />
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ViewSkeleton() {
+  return (
+    <div aria-busy="true">
+      <span className="sr-only" role="status">Loading opportunity</span>
+      <Skeleton className="h-60 w-full rounded-none" />
+      <SkeletonStack className="space-y-3 p-8" blocks={["h-5 w-1/4", "h-4 w-full", "h-4 w-5/6", "h-4 w-2/3"]} />
+    </div>
+  )
+}
+
+type ViewProps = Pick<OpportunityHandlers, "onTodo" | "onShare"> & { id: string | null; tracked: Record<string, string> | undefined }
+
+function ReadingPane({ id, tracked, onTodo, onShare }: ViewProps) {
+  const detail = useOpportunity(id ?? undefined)
+  const opp = detail.data
+  return (
+    <section key={id} aria-label="Selected opportunity" className="nice-scroll min-h-0 flex min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain md:pb-24">
+      {opp ? (
+        <OpportunityView opp={opp} applicationId={tracked?.[opp.id]} onTodo={onTodo} onShare={onShare} title={(props) => <h2 {...props} />} />
+      ) : detail.isError ? (
+        <Centred error title="That opportunity didn't load" action={<Button icon={<RefreshCw />} onClick={() => void detail.refetch()}>Try again</Button>} />
+      ) : <ViewSkeleton />}
+    </section>
+  )
+}
+
+export function OpportunityDetail({ id, tracked, onClose, onTodo, onShare }: ViewProps & { onClose: () => void }) {
+  const detail = useOpportunity(id ?? undefined)
+  // Keep the last row while the sheet animates out.
+  const [shown, setShown] = React.useState<Opportunity | null>(null)
+  const current = id ? detail.data : undefined
+  if (current && current !== shown) setShown(current)
+  const opp = current ?? (id ? null : shown)
+  const phone = useIsMobile()
+  return (
+    <Sheet open={!!id} onOpenChange={(open) => !open && onClose()}>
+      {id || shown ? (
+        <SheetContent side={phone ? "bottom" : "right"} aria-describedby={undefined} className="gap-0 overflow-hidden max-sm:h-[92dvh] sm:w-full sm:max-w-xl">
+          <div className="nice-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+            {opp ? (
+              <OpportunityView inset opp={opp} applicationId={tracked?.[opp.id]} onTodo={onTodo} onShare={onShare} title={(props) => <SheetTitle {...props} />} />
+            ) : (
+              <>
+                <SheetTitle className="sr-only">Opportunity</SheetTitle>
+                {id && detail.isError ? (
+                  <div className="p-5 pt-16"><ErrorState compact title="That opportunity didn't load" onRetry={() => void detail.refetch()} /></div>
+                ) : <ViewSkeleton />}
+              </>
+            )}
+          </div>
+        </SheetContent>
+      ) : null}
+    </Sheet>
   )
 }
 
@@ -432,6 +474,11 @@ function SavedSearchesMenu({
   onSave: () => void
 }) {
   const navigate = useNavigate()
+  const place = "absolute top-1/2 right-1.5 h-7 -translate-y-1/2 active:-translate-y-1/2"
+  if (!searches.length)
+    return canSave ? (
+      <Button size="sm" variant="quiet" iconOnly aria-label="Save this search" data-tooltip="Save this search" icon={<BookmarkPlus />} className={cn(place, "text-ink-secondary")} onClick={onSave} />
+    ) : null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -442,7 +489,7 @@ function SavedSearchesMenu({
           aria-label="Saved searches"
           data-tooltip="Saved searches"
           icon={<Bookmark className={cn(current && "fill-current")} />}
-          className={cn("absolute top-1/2 right-1 h-7 -translate-y-1/2 active:-translate-y-1/2", current ? "text-link" : "text-ink-secondary")}
+          className={cn(place, current ? "text-link" : "text-ink-secondary")}
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" collisionPadding={8}>
@@ -452,14 +499,16 @@ function SavedSearchesMenu({
             <span className="truncate">{s.name}</span>
           </DropdownMenuItem>
         ))}
-        {searches.length ? <DropdownMenuSeparator /> : null}
-        <DropdownMenuItem disabled={!canSave} onSelect={onSave}>
-          <BookmarkPlus />
-          {current ? "This search is saved" : "Save this search"}
-        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {canSave ? (
+          <DropdownMenuItem onSelect={onSave}>
+            <BookmarkPlus />
+            Save this search
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onSelect={() => navigate("/settings/matching")}>
           <Settings2 />
-          Manage saved searches
+          Manage
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -474,50 +523,27 @@ function FiltersPopover({
   toggles,
 }: {
   count: number
-  /** Phones have no room for Sort in the bar, so it moves in here. */
-  sort: React.ReactElement<React.InputHTMLAttributes<HTMLElement>>
+  /** Moves in here when the bar has no room for it. */
+  sort: React.ReactElement<React.InputHTMLAttributes<HTMLElement>> | null
   kind: OpportunityKind | undefined
   onKind: (kind: string) => void
   toggles: { label: string; on: boolean; set: (on: boolean) => void }[]
 }) {
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={<SlidersHorizontal />}
-          aria-label={count ? `Filters, ${count} on` : "Filters"}
-          data-tooltip="Filters"
-          className={cn("px-2.5", count && "border-forest/50 bg-forest-soft text-link hover:bg-forest-soft")}
-        >
-          {count ? <span className="tabular-nums">{count}</span> : null}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" collisionPadding={8} className="w-64 space-y-3 p-3">
-        <Field label="Sort" className="sm:hidden">
-          {sort}
-        </Field>
+    <FiltersButton count={count}>
+        {sort ? <Field label="Sort">{sort}</Field> : null}
         <Field label="Kind">
-          <Select className="h-control-sm text-footnote" value={kind ?? ""} onChange={(e) => onKind(e.target.value)}>
-            <option value="">All kinds</option>
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {KIND_LABELS[k]}
-              </option>
-            ))}
-          </Select>
+          <Select aria-label="Kind" size="sm" value={kind ?? ""} onChange={onKind} options={[{ value: "", label: "All kinds" }, ...KINDS.map((k) => ({ value: k, label: KIND_LABELS[k] }))]} />
         </Field>
         <div className="space-y-0.5">
           {toggles.map((t) => (
-            <label key={t.label} className="flex h-9 cursor-pointer items-center gap-2.5 rounded-sm px-1 text-callout text-ink hover:bg-highlight">
-              <Checkbox checked={t.on} onCheckedChange={(value) => t.set(value === true)} />
-              {t.label}
-            </label>
+            <div key={t.label} className="flex h-9 items-center gap-2.5 text-callout text-ink pointer-coarse:h-control-md">
+              <span className="min-w-0 flex-1">{t.label}</span>
+              <Switch checked={t.on} label={t.label} onChange={t.set} />
+            </div>
           ))}
         </div>
-      </PopoverContent>
-    </Popover>
+    </FiltersButton>
   )
 }
 
@@ -552,7 +578,7 @@ function SaveSearchDialog({ open, filters, onOpenChange }: { open: boolean; filt
       { name: name.trim(), filters, alerts },
       {
         onSuccess: () => {
-          toastSuccess(alerts === "off" ? "Search saved." : "Search saved. We'll tell you when new listings match it.")
+          toastSuccess("Search saved")
           onOpenChange(false)
         },
         onError: (err) => toastError(err, "That didn't save. Try again."),
@@ -565,20 +591,13 @@ function SaveSearchDialog({ open, filters, onOpenChange }: { open: boolean; filt
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>Save this search</DialogTitle>
-            <DialogDescription>Come back to these filters in one tap, and hear about new listings that match.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
             <Field label="Name">
               <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required autoFocus />
             </Field>
-            <Field label="Alerts for new listings">
-              <Select value={alerts} onChange={(e) => setAlerts(e.target.value as AlertFrequency)}>
-                {ALERTS.map((a) => (
-                  <option key={a} value={a}>
-                    {ALERT_LABELS[a]}
-                  </option>
-                ))}
-              </Select>
+            <Field label="Alerts">
+              <Select value={alerts} onChange={(v) => setAlerts(v as AlertFrequency)} options={ALERTS.map((a) => ({ value: a, label: ALERT_LABELS[a] }))} />
             </Field>
           </DialogBody>
           <DialogFooter>
@@ -595,202 +614,6 @@ function SaveSearchDialog({ open, filters, onOpenChange }: { open: boolean; filt
   )
 }
 
-/** On the For you list: which of the member's fields the listing mentions. */
-function MatchLine({ opp }: { opp: Opportunity }) {
-  if (!opp.match_terms?.length) return null
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1 text-caption text-link">
-      <Target aria-hidden="true" className="size-3 shrink-0" />
-      <span className="truncate">Fits {opp.match_terms.slice(0, 2).join(", ")}</span>
-    </span>
-  )
-}
-
-function Markers({ opp, members = true, isNew = true }: { opp: Opportunity; members?: boolean; isNew?: boolean }) {
-  return (
-    <>
-      {isNew && opp.is_new ? (
-        <span className="inline-flex shrink-0 items-center gap-1 text-caption text-sun-ink">
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-sun" />
-          New
-        </span>
-      ) : null}
-      <MatchLine opp={opp} />
-      {members && opp.audience === "members" ? (
-        <span className="inline-flex shrink-0 items-center gap-1 text-caption text-ink-tertiary">
-          <Lock aria-hidden="true" className="size-3" />
-          Members only
-        </span>
-      ) : null}
-    </>
-  )
-}
-
-function OpportunityMeta({ opp }: { opp: Opportunity }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-footnote text-ink-secondary">
-      <Countdown {...countdownFor(opp)} />
-      <span>{KIND_LABELS[opp.kind] ?? opp.kind}</span>
-      <span>{CATEGORY_LABELS[opp.category] ?? opp.category}</span>
-      {opp.location ? (
-        <span className="inline-flex items-center gap-1">
-          <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-ink-tertiary" />
-          {opp.location}
-        </span>
-      ) : null}
-      <Markers opp={opp} />
-    </div>
-  )
-}
-
-const FOUND_BY: Record<Opportunity["found_by"], string> = {
-  agent: "Found by an agent",
-  community: "Shared by the community",
-  staff: "Added by the Blesser team",
-}
-
-function useTrack(opp: Opportunity, applicationId: string | undefined) {
-  const track = useTrackOpportunity()
-  const navigate = useNavigate()
-  return {
-    pending: track.isPending,
-    onTrack: () => {
-      if (applicationId) return navigate("/applications")
-      track.mutate(opp.id, {
-        onSuccess: () => toastSuccess("Tracked. Deadline reminders are on."),
-        onError: (err) => toastError(err, "That didn't track. Try again."),
-      })
-    },
-  }
-}
-
-export function TrackButton({ opp, applicationId, className }: { opp: Opportunity; applicationId: string | undefined; className?: string }) {
-  const { pending, onTrack } = useTrack(opp, applicationId)
-  if (applicationId)
-    return (
-      <Link to="/applications" className={cn(buttonVariants({ size: "sm", variant: "quiet" }), "text-link", className)}>
-        <Check /> Tracking
-      </Link>
-    )
-  return (
-    <Button size="sm" variant="primary" disabled={pending} onClick={onTrack} icon={<Plus />} className={className}>
-      Track
-    </Button>
-  )
-}
-
-export interface OpportunityHandlers {
-  onOpen?: (opp: Opportunity) => void
-  onTodo: (opp: Opportunity) => void
-  onShare: (opp: Opportunity) => void
-}
-
-function copyLink(opp: Opportunity) {
-  const url = `${window.location.origin}/opportunities/${encodeURIComponent(opp.slug || opp.id)}`
-  navigator.clipboard.writeText(url).then(
-    () => toastSuccess("Link copied"),
-    () => toastError("That link didn't copy. Try again."),
-  )
-}
-
-/** Everything but Track, which each surface shows as its own button. */
-export function secondaryActions(opp: Opportunity, { onOpen, onTodo, onShare }: OpportunityHandlers, withOfficial = true): MenuAction[] {
-  const google = googleCalendarUrl(opp)
-  const official = withOfficial ? opp.link || opp.source_url : ""
-  const actions: MenuAction[] = []
-  if (onOpen) actions.push({ label: "Open details", icon: <PanelRightOpen />, onSelect: () => onOpen(opp) }, { kind: "separator" })
-  actions.push({ label: "Add a to-do", icon: <ListPlus />, onSelect: () => onTodo(opp) })
-  if (google) {
-    actions.push(
-      { label: "Add to Google Calendar", icon: <CalendarPlus />, href: google },
-      {
-        label: "Download .ics",
-        icon: <Download />,
-        onSelect: () => void api.downloadOpportunityIcs(opp.id).catch((err) => toastError(err, "The .ics didn't download")),
-      },
-    )
-  }
-  // Others can't open it until it's reviewed, so there's nothing to share yet.
-  if (!opp.in_review)
-    actions.push(
-      { label: "Share", icon: <Share2 />, onSelect: () => onShare(opp) },
-      { label: "Copy link", icon: <Link2 />, onSelect: () => copyLink(opp) },
-    )
-  if (official) actions.push({ kind: "separator" }, { label: "Official page", icon: <ArrowUpRight />, href: official })
-  return actions
-}
-
-export function Art({ opp, shape, className }: { opp: Opportunity; shape: "banner" | "square"; className?: string }) {
-  return <OpportunityArt seed={opp.slug || opp.id} category={opp.category} kind={opp.kind} shape={shape} className={className} />
-}
-
-interface FeedCardProps extends OpportunityHandlers {
-  opp: Opportunity
-  applicationId: string | undefined
-  index: number
-  /** False when an audience tab already says who it's for. */
-  showAudience: boolean
-}
-
-function FeedCard({ opp, applicationId, index, showAudience, onOpen, onTodo, onShare }: FeedCardProps) {
-  const actions = secondaryActions(opp, { onTodo, onShare })
-  const due = deadlineParts(opp)
-  const meta = [
-    KIND_LABELS[opp.kind] ?? opp.kind,
-    showAudience ? CATEGORY_LABELS[opp.category] : null,
-    opp.audience === "members" ? "members only" : null,
-    due.date,
-  ].filter(Boolean).join(", ")
-  const blurb = opp.summary || opp.eligibility
-  const facts = !!(opp.benefits || opp.location)
-  return (
-    <ActionContextMenu actions={actions}>
-      <li style={{ "--i": index } as React.CSSProperties} className="bl-enter">
-        <article className="relative flex min-h-36 gap-4 rounded-lg bg-surface p-4 shadow-elevation-1 transition-[box-shadow,translate] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-elevation-2 motion-reduce:hover:translate-y-0 sm:p-5">
-          <Art opp={opp} shape="square" className="size-12 shrink-0 rounded-md max-sm:hidden" />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <h3 className="line-clamp-2 pr-16 sm:pr-32 text-title-3 text-balance text-ink">
-              {/* The stretched hit area opens the details; the corner buttons sit above it. */}
-              <button
-                type="button"
-                onClick={() => onOpen?.(opp)}
-                className="cursor-pointer text-left after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-focus"
-              >
-                {opp.title}
-              </button>
-            </h3>
-            {opp.organization ? <p className="truncate pr-16 sm:pr-32 text-footnote text-ink-tertiary">{opp.organization}</p> : null}
-            {blurb ? <p className="mt-2 truncate text-callout font-normal text-ink-secondary">{blurb}</p> : null}
-            {facts ? (
-              <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 overflow-hidden text-footnote sm:flex-nowrap">
-                {opp.benefits ? <span className="min-w-0 truncate font-semibold text-ink max-sm:basis-full">{opp.benefits}</span> : null}
-                {opp.location ? (
-                  <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 text-ink-secondary">
-                    <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-ink-tertiary" />
-                    <span className="truncate">{opp.location}</span>
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
-            <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-2 text-footnote text-ink-secondary">
-              <span className="first-letter:uppercase">{meta}</span>
-              {due.daysLeft === null ? null : due.urgent ? (
-                <Countdown {...countdownFor(opp)} />
-              ) : (
-                <span className="font-medium text-sun-ink tabular-nums">{due.daysLeft} days left</span>
-              )}
-            </div>
-          </div>
-          <div className="absolute top-3 right-3 z-20 flex items-center gap-1 sm:top-4 sm:right-4">
-            <TrackToggle opp={opp} applicationId={applicationId} />
-            <ActionMenuButton actions={actions} label={`More for ${opp.title}`} className={FLOATING_MENU_BUTTON} />
-          </div>
-        </article>
-      </li>
-    </ActionContextMenu>
-  )
-}
-
 /** Loads the next page as it nears the viewport; a failed load waits for Try again. */
 function LoadMore({ onLoad, loading, failed }: { onLoad: () => void; loading: boolean; failed: boolean }) {
   const ref = React.useRef<HTMLDivElement>(null)
@@ -801,7 +624,7 @@ function LoadMore({ onLoad, loading, failed }: { onLoad: () => void; loading: bo
     if (!el || loading || failed || typeof IntersectionObserver === "undefined") return
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) load.current()
-    }, { rootMargin: "800px 0px" })
+    }, { root: el.closest(".nice-scroll"), rootMargin: "800px 0px" })
     observer.observe(el)
     return () => observer.disconnect()
   }, [loading, failed])
@@ -816,231 +639,6 @@ function LoadMore({ onLoad, loading, failed }: { onLoad: () => void; loading: bo
         <span role="status" className="inline-flex items-center gap-2"><Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />Loading more</span>
       ) : null}
     </div>
-  )
-}
-
-/** Bookmark toggle; untracking asks first when the application has progress to lose. */
-function TrackToggle({ opp, applicationId }: { opp: Opportunity; applicationId: string | undefined }) {
-  const track = useTrackOpportunity()
-  const { remove } = useApplicationMutations()
-  const client = useQueryClient()
-  const [confirm, setConfirm] = React.useState(false)
-  const [checking, setChecking] = React.useState(false)
-  const busy = track.isPending || remove.isPending || checking
-
-  const untrack = async (id: string) => {
-    try {
-      await remove.mutateAsync(id)
-      toastSuccess("No longer tracking")
-    } catch (err) {
-      toastError(err, "That didn't update. Try again.")
-    }
-  }
-
-  const toggle = async () => {
-    if (!applicationId) {
-      track.mutate(opp.id, {
-        onSuccess: () => toastSuccess("Tracked. Deadline reminders are on."),
-        onError: (err) => toastError(err, "That didn't track. Try again."),
-      })
-      return
-    }
-    setChecking(true)
-    try {
-      const app = await client.fetchQuery({
-        queryKey: ["application", applicationId],
-        queryFn: () => api.getApplication(applicationId),
-        staleTime: 30_000,
-      })
-      const untouched = app.status === "saved" && !app.notes.trim() && !app.requirements.some((r) => r.done)
-      if (untouched) await untrack(applicationId)
-      else setConfirm(true)
-    } catch (err) {
-      toastError(err, "That didn't update. Try again.")
-    } finally {
-      setChecking(false)
-    }
-  }
-
-  const on = !!applicationId
-  return (
-    <>
-      <Button
-        size="sm"
-        variant="quiet"
-        aria-label={`Track ${opp.title}`}
-        aria-pressed={on}
-        data-tooltip={on ? "Tracking. Select to stop" : undefined}
-        disabled={busy}
-        onClick={() => void toggle()}
-        icon={<Bookmark className={cn(on && "fill-current")} />}
-        className={cn(
-          "h-8 rounded-full bg-surface-sunk text-ink-secondary hover:bg-separator hover:text-ink max-sm:w-8 max-sm:px-0",
-          on && "bg-forest-soft text-link hover:bg-forest-soft hover:text-link",
-        )}
-      >
-        <span className="max-sm:sr-only">Track</span>
-      </Button>
-      {applicationId ? (
-        <ConfirmDialog
-          open={confirm}
-          onOpenChange={setConfirm}
-          title="Stop tracking this?"
-          description="Its application, with your status, notes and checklist, will be removed."
-          confirm="Stop tracking"
-          onConfirm={() => untrack(applicationId)}
-        />
-      ) : null}
-    </>
-  )
-}
-
-export function OpportunityDetail({
-  id,
-  tracked,
-  onClose,
-  onTodo,
-  onShare,
-}: {
-  id: string | null
-  tracked: Record<string, string> | undefined
-  onClose: () => void
-  onTodo: (opp: Opportunity) => void
-  onShare: (opp: Opportunity) => void
-}) {
-  const detail = useOpportunity(id ?? undefined)
-  // Keep the last row while the sheet animates out.
-  const [shown, setShown] = React.useState<Opportunity | null>(null)
-  const current = id ? detail.data : undefined
-  if (current && current !== shown) setShown(current)
-  const opp = current ?? (id ? null : shown)
-  const failed = !!id && detail.isError
-  const phone = useIsMobile()
-  return (
-    <Sheet open={!!id} onOpenChange={(open) => !open && onClose()}>
-      {id || shown ? (
-        <SheetContent
-          side={phone ? "bottom" : "right"}
-          className="gap-0 max-sm:h-[92dvh] sm:w-full sm:max-w-xl"
-        >
-          {opp ? (
-            <>
-              <ActionMenuButton
-                actions={secondaryActions(opp, { onTodo, onShare }, false)}
-                label="More actions"
-                className={cn("absolute top-4 right-14 z-20", FLOATING_MENU_BUTTON)}
-              />
-              <SheetHeader className="flex-row items-start gap-4 border-b border-separator p-5 pr-24">
-                <Art opp={opp} shape="square" className="size-14 shrink-0 rounded-md" />
-                <div className="min-w-0 space-y-1.5">
-                  <SheetTitle>{opp.title}</SheetTitle>
-                  {opp.organization ? <SheetDescription>{opp.organization}</SheetDescription> : null}
-                </div>
-              </SheetHeader>
-              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
-                <OpportunityMeta opp={opp} />
-                {opp.summary ? <p className="max-w-reading text-body text-ink">{opp.summary}</p> : null}
-                <dl className="grid gap-3 text-callout sm:grid-cols-[140px_1fr]">
-                  {opp.benefits ? <Fact label="What you get">{opp.benefits}</Fact> : null}
-                  {opp.eligibility ? <Fact label="Who can apply">{opp.eligibility}</Fact> : null}
-                  <Fact label="Deadline">
-                    {opp.rolling ? "Rolling" : opp.deadline || "Not listed"}
-                  </Fact>
-                  {opp.countries.length ? <Fact label="Countries">{opp.countries.join(", ")}</Fact> : null}
-                  {opp.tags.length ? <Fact label="Tags">{opp.tags.join(", ")}</Fact> : null}
-                </dl>
-                {opp.requirements.length ? (
-                  <div>
-                    <h3 className="mb-1.5 text-headline text-ink">What to prepare</h3>
-                    <ul className="list-disc space-y-1 pl-5 text-callout text-ink-secondary">
-                      {opp.requirements.map((r) => (
-                        <li key={r}>{r}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                <p className="text-footnote text-ink-tertiary">
-                  {FOUND_BY[opp.found_by] ?? FOUND_BY.community}
-                  {opp.verified_at ? `, checked ${formatAgo(opp.verified_at)}` : ""}
-                  {opp.source_url ? (
-                    <>
-                      {" from "}
-                      <a href={opp.source_url} target="_blank" rel="noopener noreferrer" className="underline">
-                        the official page
-                      </a>
-                    </>
-                  ) : null}
-                  . Confirm the details on the official page before you apply.
-                </p>
-              </div>
-              <SheetFooter className="mt-0 flex-row flex-wrap items-center justify-end border-t border-separator p-4 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
-                {opp.link || opp.source_url ? (
-                  <a
-                    href={opp.link || opp.source_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={buttonVariants({ size: "sm", variant: "secondary" })}
-                  >
-                    Official page <ArrowUpRight />
-                  </a>
-                ) : null}
-                <Link
-                  to={`/opportunities/${encodeURIComponent(opp.slug || opp.id)}`}
-                  className={buttonVariants({ size: "sm", variant: "quiet" })}
-                >
-                  Open full page
-                </Link>
-                <TrackButton opp={opp} applicationId={tracked?.[opp.id]} />
-              </SheetFooter>
-            </>
-          ) : (
-            <>
-              <SheetHeader className="flex-row items-start gap-4 border-b border-separator p-5 pr-24">
-                {failed ? null : <Skeleton className="size-14 shrink-0 rounded-md" />}
-                <div className="min-w-0 flex-1 space-y-2">
-                  <SheetTitle className="sr-only">Opportunity</SheetTitle>
-                  <SheetDescription className="sr-only">
-                    {failed ? "Couldn't load opportunity details" : "Loading opportunity details"}
-                  </SheetDescription>
-                  {failed ? null : (
-                    <>
-                      <Skeleton className="h-6 w-3/4" />
-                      <Skeleton className="h-4 w-1/2" />
-                    </>
-                  )}
-                </div>
-              </SheetHeader>
-              <div className="min-h-0 flex-1 overflow-y-auto p-5" aria-busy={failed ? undefined : true}>
-                {failed ? (
-                  <ErrorState
-                    compact
-                    title="That opportunity didn't load"
-                    description="Check your connection and try again."
-                    onRetry={() => void detail.refetch()}
-                  />
-                ) : (
-                  <SkeletonStack
-                    role="status"
-                    aria-label="Loading opportunity details"
-                    className="space-y-3"
-                    blocks={["h-5 w-1/2", "h-4 w-full", "h-4 w-5/6", "h-4 w-2/3", "h-24 w-full"]}
-                  />
-                )}
-              </div>
-            </>
-          )}
-        </SheetContent>
-      ) : null}
-    </Sheet>
-  )
-}
-
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <>
-      <dt className="font-medium text-ink-secondary">{label}</dt>
-      <dd className="text-ink">{children}</dd>
-    </>
   )
 }
 
@@ -1077,14 +675,13 @@ export function TodoDialog({ opp, onClose }: { opp: Opportunity | null; onClose:
         >
           <DialogHeader>
             <DialogTitle>Add a to-do</DialogTitle>
-            <DialogDescription>It shows on your to-do list and in your calendar feed.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-3">
             <Field label="To-do">
               <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} required />
             </Field>
             <Field label="Due">
-              <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+              <DateField value={due} onChange={setDue} />
             </Field>
           </DialogBody>
           <DialogFooter>
@@ -1101,92 +698,87 @@ export function TodoDialog({ opp, onClose }: { opp: Opportunity | null; onClose:
   )
 }
 
-function SubmitDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const [form, setForm] = React.useState({
-    title: "",
-    organization: "",
-    category: "startup" as OpportunityCategory,
-    kind: "grant" as OpportunityKind,
-    link: "",
-    deadline: "",
-    rolling: false,
-    summary: "",
-  })
+const EMPTY = { link: "", organization: "", deadline: "", rolling: false, summary: "" }
+
+/** Starts from the link; the rest is suggested from its address or optional. */
+function SubmitDialog({ open, audience, onOpenChange }: { open: boolean; audience: OpportunityCategory; onOpenChange: (open: boolean) => void }) {
+  const [form, setForm] = React.useState(EMPTY)
+  const [chosen, setChosen] = React.useState<{ title?: string; category?: OpportunityCategory; kind?: OpportunityKind }>({})
+  const [more, setMore] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
+  const link = toLink(form.link)
+  const { title, category, kind } = { ...describeLink(link, audience), ...chosen }
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }))
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!link || title.trim().length < 3) return
+    setBusy(true)
+    try {
+      await api.submitOpportunity({ ...form, link, title: title.trim(), category, kind, deadline: form.rolling ? "" : form.deadline })
+      toastSuccess("Thanks. It goes live once it's reviewed.")
+      setForm(EMPTY)
+      setChosen({})
+      setMore(false)
+      onOpenChange(false)
+    } catch (err) {
+      toastError(err, "That didn't send. Try again.")
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl" onClose={() => onOpenChange(false)}>
-        <form
-          className="flex min-h-0 flex-auto flex-col"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            setBusy(true)
-            try {
-              await api.submitOpportunity({ ...form, deadline: form.rolling ? "" : form.deadline })
-              toastSuccess("Thanks for sharing. It goes live once it has been reviewed.")
-              onOpenChange(false)
-            } catch (err) {
-              toastError(err, "That didn't send. Check the details and try again.")
-            } finally {
-              setBusy(false)
-            }
-          }}
-        >
+      <DialogContent className="max-w-lg" onClose={() => onOpenChange(false)}>
+        <form className="flex min-h-0 flex-auto flex-col" onSubmit={(e) => void submit(e)}>
           <DialogHeader>
-            <div className="flex items-center gap-2 md:gap-4">
-              <img src={discoverArt} alt="" width={500} height={500} className="bl-pop h-10 w-auto sm:h-20" />
-              <div>
-                <DialogTitle className="text-title-2">Share an opportunity</DialogTitle>
-                <DialogDescription>Help others find it. Shared opportunities are reviewed before they go public.</DialogDescription>
-              </div>
-            </div>
+            <DialogTitle>Submit an opportunity</DialogTitle>
           </DialogHeader>
-          <DialogBody className="grid gap-3 sm:grid-cols-2">
-            <Field label="Name" className="sm:col-span-2">
-              <Input value={form.title} onChange={(e) => set("title", e.target.value)} minLength={3} maxLength={300} required />
+          <DialogBody className="grid gap-4 sm:grid-cols-2">
+            <Field label="Link" className="sm:col-span-2">
+              <Input inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} value={form.link} onChange={(e) => set("link", e.target.value)} placeholder="https://" maxLength={2000} required autoFocus />
             </Field>
-            <Field label="Organization">
-              <Input value={form.organization} onChange={(e) => set("organization", e.target.value)} maxLength={200} />
-            </Field>
-            <Field label="Link">
-              <Input type="url" value={form.link} onChange={(e) => set("link", e.target.value)} placeholder="https://" required />
-            </Field>
-            <Field label="For">
-              <Select value={form.category} onChange={(e) => set("category", e.target.value as OpportunityCategory)}>
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {CATEGORY_LABELS[c]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Kind">
-              <Select value={form.kind} onChange={(e) => set("kind", e.target.value as OpportunityKind)}>
-                {KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {KIND_LABELS[k]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Deadline">
-              <Input type="date" value={form.deadline} disabled={form.rolling} onChange={(e) => set("deadline", e.target.value)} />
-            </Field>
-            <label className="flex items-center gap-2 self-end pb-2 text-callout">
-              <Checkbox checked={form.rolling} onCheckedChange={(value) => set("rolling", value === true)} />
-              Rolling / always open
-            </label>
-            <Field label="Summary" className="sm:col-span-2">
-              <Textarea value={form.summary} onChange={(e) => set("summary", e.target.value)} maxLength={4000} rows={3} />
-            </Field>
+            {link ? (
+              <>
+                <Field label="Name" className="sm:col-span-2">
+                  <Input value={title} onChange={(e) => setChosen((c) => ({ ...c, title: e.target.value }))} minLength={3} maxLength={300} required />
+                </Field>
+                <Field label="For">
+                  <Select value={category} onChange={(v) => setChosen((c) => ({ ...c, category: v as OpportunityCategory }))} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
+                </Field>
+                <Field label="Kind">
+                  <Select value={kind} onChange={(v) => setChosen((c) => ({ ...c, kind: v as OpportunityKind }))} options={KINDS.map((k) => ({ value: k, label: KIND_LABELS[k] }))} />
+                </Field>
+              </>
+            ) : null}
+            {link && !more ? (
+              <Button type="button" size="sm" variant="quiet" icon={<Plus />} className="-ml-2 justify-self-start" onClick={() => setMore(true)}>Add details</Button>
+            ) : null}
+            {link && more ? (
+              <>
+                <Field label="Organization" className="sm:col-span-2">
+                  <Input value={form.organization} onChange={(e) => set("organization", e.target.value)} maxLength={200} autoFocus />
+                </Field>
+                <div className="flex h-control-md items-center gap-3 self-end text-callout text-ink">
+                  <span>Open any time</span>
+                  <Switch checked={form.rolling} label="Open any time" onChange={(on) => set("rolling", on)} />
+                </div>
+                {form.rolling ? null : (
+                  <Field label="Deadline">
+                    <DateField value={form.deadline} onChange={(v) => set("deadline", v)} />
+                  </Field>
+                )}
+                <Field label="Summary" className="order-last sm:col-span-2">
+                  <Textarea value={form.summary} onChange={(e) => set("summary", e.target.value)} maxLength={4000} rows={3} />
+                </Field>
+              </>
+            ) : null}
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="quiet" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" disabled={busy}>
-              Share
+            <Button type="submit" variant="primary" disabled={busy || !link || title.trim().length < 3}>
+              Submit
             </Button>
           </DialogFooter>
         </form>

@@ -88,13 +88,6 @@ export function describeEvent(event: ScanTaskEvent): LogLine {
       ? { kind: "search", text: `Catalog search for “${query}” didn't run`, failed, reason: errorReason(event.result_preview), at }
       : { kind: "search", text: `Searched the catalog for “${query}”`, failed, at }
   }
-  if (event.tool === "add_catalogue_match") {
-    if (failed) return { kind: "save", text: "Not matched", failed, reason: errorReason(event.result_preview), at }
-    const result = parse(event.result_preview)
-    const title = typeof result.title === "string" ? result.title : "a catalog listing"
-    const id = typeof result.opportunity_id === "string" ? result.opportunity_id : String(input.opportunity_id ?? "") || undefined
-    return { kind: "save", text: `Matched ${title}`, opportunityId: id, failed, at }
-  }
   return { kind: "other", text: event.tool ? `Used ${event.tool.replaceAll("_", " ")}` : "Step", failed, at }
 }
 
@@ -108,9 +101,9 @@ export function elapsedMs(start: string | null | undefined, end: string | null |
 
 export function scanElapsedMs(scan: Scan, now = Date.now()): number | null {
   const all = scan.tasks ?? []
-  const newest = Math.max(...all.map((t) => utcMs(t.created_at)))
-  // A retry or a steer queues new tasks on the same scan; only that run counts.
-  const tasks = Number.isFinite(newest) ? all.filter((t) => utcMs(t.created_at) >= newest - 5000) : all
+  // A follow-up queues new tasks on the same scan; only that run counts.
+  const newest = Math.max(0, ...all.map((t) => t.run ?? 0))
+  const tasks = all.filter((t) => (t.run ?? 0) === newest)
   const starts = tasks.map((t) => utcMs(t.started_at)).filter((n) => !Number.isNaN(n))
   const ends = tasks.map((t) => utcMs(t.finished_at)).filter((n) => !Number.isNaN(n))
   const start = starts.length ? Math.min(...starts) : utcMs(scan.started_at ?? scan.created_at)
@@ -118,6 +111,19 @@ export function scanElapsedMs(scan: Scan, now = Date.now()): number | null {
   if (scan.status === "running") return Math.max(0, now - start)
   const finished = scan.finished_at ? utcMs(scan.finished_at) : ends.length ? Math.max(...ends) : NaN
   return Number.isNaN(finished) ? null : Math.max(0, finished - start)
+}
+
+/** "4 searches, 12 pages read" for the newest run; "" before the first step. */
+export function scanProgress(scan: Pick<Scan, "tasks">): string {
+  const all = scan.tasks ?? []
+  const newest = Math.max(0, ...all.map((t) => t.run ?? 0))
+  const lines = all.filter((t) => (t.run ?? 0) === newest).flatMap((t) => t.log.map(describeEvent)).filter((l) => !l.failed)
+  const searches = lines.filter((l) => l.kind === "search").length
+  const pages = lines.filter((l) => l.kind === "read").length
+  return [
+    searches ? `${searches} ${searches === 1 ? "search" : "searches"}` : "",
+    pages ? `${pages} ${pages === 1 ? "page" : "pages"} read` : "",
+  ].filter(Boolean).join(", ")
 }
 
 /** "45s", "4m", "1h 12m". */

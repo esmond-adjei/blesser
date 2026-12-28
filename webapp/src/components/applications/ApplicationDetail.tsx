@@ -1,112 +1,107 @@
 import * as React from "react"
-import { Link } from "react-router-dom"
-import { ApplicationStatus, Button, Field, Input, Textarea, cn, type ApplicationStage } from "@blesser/ui"
+import { Plus, X } from "lucide-react"
+import { toast } from "sonner"
+import { Button, Field, Input, Textarea, cn } from "@blesser/ui"
 import { useApplicationMutations } from "../../lib/applications"
-import { useTodos } from "../../lib/opportunities"
+import { useTodoMutations, useTodos } from "../../lib/opportunities"
 import { toastError } from "../../lib/toast"
-import type { Application, ApplicationStatus as Status, RequirementItem } from "../../lib/types"
-import { TodoAdd, TodoRow, todayIso } from "../todos/TodoList"
+import type { Application, RequirementItem } from "../../lib/types"
+import { TodoRow, todayIso } from "../todos/TodoList"
 import { Checkbox } from "../ui/checkbox"
-
-const stage = (status: Status): ApplicationStage => (status === "rejected" ? "not-this-time" : status)
+import { DateField } from "../ui/date-field"
 
 /** The editable application detail shared by the drawer and the full page. */
-export function ApplicationDetail({ app }: { app: Application }) {
+export function ApplicationDetail({ app, heading: Heading = "h3" }: { app: Application; heading?: "h2" | "h3" }) {
   const { update } = useApplicationMutations()
   const [notes, setNotes] = React.useState(app.notes)
-  const [deadline, setDeadline] = React.useState(app.deadline_date ?? "")
   const [requirements, setRequirements] = React.useState<RequirementItem[]>(app.requirements)
-  const [newItem, setNewItem] = React.useState("")
   const save = (body: Parameters<typeof update.mutate>[0]["body"]) =>
     update.mutate({ id: app.id, body }, { onError: (err) => toastError(err, "Couldn't save") })
+  const change = (next: RequirementItem[]) => {
+    setRequirements(next)
+    save({ requirements: next })
+  }
 
   return (
-    <div className="space-y-4">
-      {app.opportunity_id ? (
-        <Link
-          to={`/opportunities/${encodeURIComponent(app.opportunity_id)}`}
-          className="inline-flex w-fit items-center text-callout font-medium text-link hover:underline"
-        >
-          Open opportunity
-        </Link>
-      ) : null}
-      <ApplicationStatus status={stage(app.status)} />
-      {app.benefits ? <p className="text-callout font-semibold text-ink">{app.benefits}</p> : null}
-      <Field label="Deadline">
-        <Input
-          type="date"
-          value={deadline}
-          onChange={(e) => setDeadline(e.target.value)}
-          onBlur={() => deadline !== (app.deadline_date ?? "") && save({ deadline_date: deadline || null })}
-        />
-      </Field>
-      <div>
-        <p className="mb-1.5 text-headline text-ink">What to prepare</p>
-        <ul className="space-y-1.5">
-          {requirements.map((r, i) => (
-            <li key={`${r.label}-${i}`} className="flex items-center gap-2 text-callout">
-              <Checkbox
-                checked={r.done}
-                aria-label={r.label}
-                onCheckedChange={() => {
-                  const next = requirements.map((x, j) => (j === i ? { ...x, done: !x.done } : x))
-                  setRequirements(next)
-                  save({ requirements: next })
-                }}
-              />
-              <span className={cn(r.done && "text-ink-tertiary line-through")}>{r.label}</span>
-            </li>
-          ))}
-        </ul>
-        <form
-          className="mt-2 flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!newItem.trim()) return
-            const next = [...requirements, { label: newItem.trim(), done: false }]
-            setRequirements(next)
-            setNewItem("")
-            save({ requirements: next })
-          }}
-        >
-          <Input
-            aria-label="Add an item"
-            placeholder="Add an item, e.g. Two references"
-            value={newItem}
-            onChange={(e) => setNewItem(e.target.value)}
-            className="flex-1"
-          />
-          <Button type="submit" size="sm" variant="secondary" disabled={!newItem.trim()}>
-            Add
-          </Button>
-        </form>
+    <div className="grid gap-7 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:gap-12">
+      <div className="min-w-0 space-y-6">
+        {app.benefits ? <p className="text-[17px] leading-[26px] font-medium text-ink">{app.benefits}</p> : null}
+        <section>
+          <Heading className="mb-1.5 text-title-3 text-ink">What to prepare</Heading>
+          <ul>
+            {requirements.map((r, i) => (
+              <li key={`${r.label}-${i}`} className="group/item flex items-start gap-1">
+                <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 py-1.5 text-callout pointer-coarse:py-2.5">
+                  <Checkbox checked={r.done} className="mt-0.5" onCheckedChange={() => change(requirements.map((x, j) => (j === i ? { ...x, done: !x.done } : x)))} />
+                  <span className={cn("min-w-0 wrap-anywhere", r.done && "text-ink-tertiary line-through")}>{r.label}</span>
+                </label>
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  iconOnly
+                  icon={<X />}
+                  aria-label={`Remove ${r.label}`}
+                  data-tooltip="Remove"
+                  onClick={() => {
+                    const before = requirements
+                    change(requirements.filter((_, j) => j !== i))
+                    toast.success("Removed", { action: { label: "Undo", onClick: () => change(before) } })
+                  }}
+                  className="text-ink-secondary [&_svg]:size-4 pointer-fine:opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100"
+                />
+              </li>
+            ))}
+          </ul>
+          <Steps app={app} />
+          <AddStep app={app} onItem={(label) => change([...requirements, { label, done: false }])} />
+        </section>
       </div>
-      <ApplicationTodos app={app} />
-      <Field label="Notes">
-        <Textarea
-          rows={4}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          onBlur={() => notes !== app.notes && save({ notes })}
-        />
+      <Field label="Notes" className="min-w-0">
+        <Textarea rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== app.notes && save({ notes })} />
       </Field>
     </div>
   )
 }
 
-function ApplicationTodos({ app }: { app: Application }) {
+/** To-dos filed under this application. */
+function Steps({ app }: { app: Application }) {
   const todos = useTodos("open")
   const today = todayIso()
   const mine = (todos.data ?? []).filter((t) => t.application_id === app.id)
+  if (todos.isError)
+    return (
+      <p role="alert" className="py-1.5 text-callout text-ink-secondary">
+        Your to-dos didn't load.{" "}
+        <button type="button" onClick={() => void todos.refetch()} className="cursor-pointer font-semibold text-link hover:underline">Try again</button>
+      </p>
+    )
+  return mine.length ? <ul className="-mx-2">{mine.map((todo, i) => <TodoRow key={todo.id} todo={todo} today={today} index={i} showLink={false} />)}</ul> : null
+}
+
+/** A dated step is a to-do, so it reaches the calendar; an undated one joins the checklist. */
+function AddStep({ app, onItem }: { app: Application; onItem: (label: string) => void }) {
+  const { create } = useTodoMutations()
+  const [text, setText] = React.useState("")
+  const [due, setDue] = React.useState("")
+  const label = text.trim()
+  const reset = () => { setText(""); setDue("") }
   return (
-    <section aria-labelledby="app-todos-heading" className="space-y-2">
-      <h3 id="app-todos-heading" className="text-headline text-ink">To-dos</h3>
-      {mine.length ? (
-        <ul className="overflow-hidden rounded-lg border border-separator bg-surface">
-          {mine.map((todo, i) => <TodoRow key={todo.id} todo={todo} today={today} index={i} showLink={false} />)}
-        </ul>
+    <form
+      className="mt-2 flex flex-wrap items-start gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!label) return
+        if (!due) { onItem(label); return reset() }
+        create.mutate({ title: label, due_date: due, application_id: app.id }, { onSuccess: reset, onError: (err) => toastError(err, "Couldn't add it") })
+      }}
+    >
+      <Input aria-label="Add a step" placeholder="Add a step" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} className="flex-1 basis-52" />
+      {label ? (
+        <>
+          <DateField aria-label="Due date" placeholder="Due" value={due} onChange={setDue} className="w-36 @max-sm:flex-1" />
+          <Button type="submit" iconOnly icon={<Plus />} aria-label="Add step" data-tooltip="Add" disabled={create.isPending} />
+        </>
       ) : null}
-      <TodoAdd link={{ application_id: app.id }} placeholder="Add a step, e.g. Ask for two references" />
-    </section>
+    </form>
   )
 }

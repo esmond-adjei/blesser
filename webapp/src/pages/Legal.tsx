@@ -1,6 +1,6 @@
 import * as React from "react"
-import { Link } from "react-router-dom"
-import { Logo, Wordmark } from "@blesser/ui"
+import { Link, NavLink } from "react-router-dom"
+import { Logo, Wordmark, cn } from "@blesser/ui"
 
 /** Bumped with api TERMS_VERSION when either notice changes. */
 export const TERMS_VERSION = "2026-11-07"
@@ -13,21 +13,39 @@ function LegalShell({ title, children }: { title: string; children: React.ReactN
     document.title = `${title}, Blesser`
   }, [title])
   return (
-    <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
-      <a href="/" className="mb-8 flex items-center gap-1">
-        <Logo title="" className="size-8" />
-        <Wordmark />
-      </a>
-      <h1 className="font-display text-3xl font-bold">{title}</h1>
-      <p className="mt-1 type-caption text-ink-secondary">Version {TERMS_VERSION}</p>
-      <div className="rich-text mt-6 space-y-6">
-        {children}
-      </div>
-      <p className="mt-10 flex gap-4 type-caption text-ink-secondary">
-        <Link to="/privacy" className="hover:text-ink">Privacy</Link>
-        <Link to="/terms" className="hover:text-ink">Terms</Link>
-      </p>
+    <div className="mx-auto min-h-dvh max-w-4xl px-5 pt-5 pb-16 sm:px-8 sm:pt-8">
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <a href="/" aria-label="Blesser" className="inline-flex items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">
+          <Logo title="" className="size-9" />
+          <Wordmark className="text-[28px]" />
+        </a>
+        <nav className="flex gap-5">
+          <NavLink to="/privacy" className={navLink}>Privacy</NavLink>
+          <NavLink to="/terms" className={navLink}>Terms</NavLink>
+        </nav>
+      </header>
+      <main>
+        <h1 className="mt-10 type-title-1 text-ink sm:mt-16">{title}</h1>
+        <p className="mt-2 text-callout text-ink-secondary">Version {TERMS_VERSION}</p>
+        <div className="mt-8 sm:mt-10">{children}</div>
+      </main>
     </div>
+  )
+}
+
+function navLink({ isActive }: { isActive: boolean }) {
+  return cn(
+    "inline-flex min-h-6 items-center rounded-sm text-callout hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus pointer-coarse:min-h-control-md",
+    isActive ? "font-semibold text-link" : "text-ink-secondary",
+  )
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-x-10 gap-y-2 border-t border-separator py-7 md:grid-cols-[13rem_minmax(0,1fr)]">
+      <h2 className="type-title-3 text-ink">{title}</h2>
+      <div className="rich-text text-ink">{children}</div>
+    </section>
   )
 }
 
@@ -42,8 +60,7 @@ function Contact() {
 export function Privacy() {
   return (
     <LegalShell title="Privacy notice">
-      <section>
-        <h2>What we store about you</h2>
+      <Section title="What we store about you">
         <ul>
           <li>Your account: email, a hashed password (or your Google sign-in) and display name.</li>
           <li>What you track: applications, their checklists and notes, to-dos, and your notification settings.</li>
@@ -53,9 +70,8 @@ export function Privacy() {
         <p className="mt-2">
           Deleting your account in Settings removes all of it except opportunities in the public catalogue.
         </p>
-      </section>
-      <section>
-        <h2>Who else sees it</h2>
+      </Section>
+      <Section title="Who else sees it">
         <ul>
           <li>The opportunity catalogue is public. Nothing else you store is.</li>
           <li>Your calendar link is private: anyone who has it can see your deadlines and dated to-dos. Make a new one in To-dos if it leaks.</li>
@@ -63,13 +79,12 @@ export function Privacy() {
           <li>The Assistant can search the web too. In a chat that has read your own records, the query is written from your latest message alone and leaves out personal details.</li>
         </ul>
         <p className="mt-2">Nothing is sold.</p>
-      </section>
-      <section>
-        <h2>Contact</h2>
+      </Section>
+      <Section title="Contact">
         <p>
           Questions, access or deletion requests: <Contact />.
         </p>
-      </section>
+      </Section>
     </LegalShell>
   )
 }
@@ -77,30 +92,27 @@ export function Privacy() {
 export function Terms() {
   return (
     <LegalShell title="Terms of use">
-      <section>
-        <h2>The service</h2>
+      <Section title="The service">
         <p>
           Blesser lists grants, accelerators, fellowships, scholarships and other opportunities, and helps you track
           your applications, to-dos and deadlines. Listings are found by automated agents and by people, and can be
           wrong or out of date: always check the official page before you apply or rely on a deadline.
         </p>
-      </section>
-      <section>
-        <h2>Your responsibilities</h2>
+      </Section>
+      <Section title="Your responsibilities">
         <ul>
           <li>Keep your sign-in details safe.</li>
           <li>Only share real opportunities, with a link to their official page.</li>
           <li>Don't use Blesser to send spam, to harass anyone, or to overload the service.</li>
         </ul>
-      </section>
-      <section>
-        <h2>Accounts</h2>
+      </Section>
+      <Section title="Accounts">
         <p>
           You can delete your account at any time in Settings. We may suspend accounts that break these terms or put
           the service at risk. See the <Link to="/privacy" className="text-link underline-offset-2 hover:underline">Privacy notice</Link>{" "}
           for how your data is handled.
         </p>
-      </section>
+      </Section>
     </LegalShell>
   )
 }

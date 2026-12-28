@@ -10,14 +10,16 @@ import {
   limitStatus,
   maskSecret,
   monthToDate,
-  nextSteps,
+  isEmptyProfile,
+  needsLabel,
   normalizeAnswer,
   normalizeMoney,
   normalizeProfile,
   normalizeProject,
   normalizeUrl,
   parseYear,
-  profileGaps,
+  profileState,
+  projectState,
   titleFromFilename,
   uploadProblem,
   wordCount,
@@ -50,19 +52,46 @@ describe("completenessLabel", () => {
   })
 })
 
-describe("nextSteps and profileGaps", () => {
-  it("lists the first gaps and counts the rest", () => {
-    expect(nextSteps(["a phone number", "a short bio", "your education", "skills", "languages"])).toBe(
-      "Add a phone number, a short bio, your education and 2 more.",
-    )
-    expect(nextSteps(["a headline"])).toBe("Add a headline.")
-    expect(nextSteps([])).toBeNull()
+describe("what a section still needs", () => {
+  it("names the first gaps and counts the rest", () => {
+    expect(needsLabel(["phone", "city", "country", "given name"])).toBe("Needs phone, city and 2 more")
+    expect(needsLabel(["phone", "city", "country"])).toBe("Needs phone, city and country")
+    expect(needsLabel(["headline"])).toBe("Needs headline")
+    expect(needsLabel([])).toBe("")
   })
 
-  it("treats blank repeatable rows as missing", () => {
-    const gaps = profileGaps(profile({ given_name: "Ama", family_name: "Mensah", education: [{ institution: " ", qualification: "", field: "", start: null, end: null, grade: "", country: "" }] }))
-    expect(gaps).not.toContain("your name")
-    expect(gaps).toContain("your education")
+  it("treats blank entries as missing and never asks for optional sections", () => {
+    const state = profileState(profile({ given_name: "Ama", family_name: "Mensah", education: [{ institution: " ", qualification: "", field: "", start: null, end: null, grade: "", country: "" }] }))
+    expect(state.contact.needs).toEqual(["phone", "country", "city"])
+    expect(state.education.needs).toHaveLength(1)
+    for (const id of ["links", "awards", "references", "private"] as const) expect(state[id]).toEqual({ needs: [], summary: "" })
+  })
+
+  it("sums up what is there", () => {
+    const state = profileState(profile({
+      given_name: "Ama", family_name: "Mensah", city: "Kumasi",
+      skills: ["Python"], languages: [{ language: "Twi", level: "native" }],
+      references: [{ name: "Dr Owusu", title: "", organization: "", email: "", phone: "", relationship: "" }, { name: "Efua", title: "", organization: "", email: "", phone: "", relationship: "" }],
+      sensitive: { national_id: "\u2022\u2022\u202289-0", passport_number: "", passport_expiry: null },
+    }))
+    expect(state.contact.summary).toBe("Ama Mensah, Kumasi")
+    expect(state.skills).toEqual({ needs: [], summary: "Python, Twi" })
+    expect(state.references.summary).toBe("Dr Owusu and 1 more")
+    expect(state.private.summary).toBe("National ID")
+  })
+
+  it("knows an untouched profile, whatever the account email", () => {
+    expect(isEmptyProfile(profile({ email: "ama@example.com" }))).toBe(true)
+    expect(isEmptyProfile(profile({ gender: "Woman" }))).toBe(false)
+    expect(isEmptyProfile(profile({ skills: ["Python"] }))).toBe(false)
+  })
+
+  it("covers a project", () => {
+    const state = projectState({ ...emptyProject("Siwa"), problem: "Tomatoes rot", currency: "GHS", amount_sought: "25000", document_ids: ["d1"] })
+    expect(state.basics.needs).toEqual(["tagline", "website", "sector", "country"])
+    expect(state.story.needs).not.toContain("problem")
+    expect(state.money).toEqual({ needs: ["use of funds"], summary: "Seeking GHS 25000" })
+    expect(state.documents.summary).toBe("1 file")
   })
 })
 
