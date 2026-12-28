@@ -1,5 +1,6 @@
 # Build context is the repo root: the site depends on the design-system workspace.
-FROM node:26-alpine AS builder
+# The build output runs anywhere, and astro check breaks under emulation, so build natively.
+FROM --platform=$BUILDPLATFORM node:26-alpine AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
