@@ -155,7 +155,7 @@ const sourceWording =
             <p>
               <ShapesIcon />
               <span>
-                {kindLanding ? <a href={withBase(`/${kindLanding.slug}`)} class="text-link hover:underline">{kindLabel(opp.kind)}</a> : kindLabel(opp.kind)} for {categoryLabel(opp.category).toLowerCase()}
+                {kindLanding ? <a href={withBase(`/${kindLanding.slug}`)} class="text-link hover:underline">{kindLabel(opp.kind)}</a> : opp.kind === "other" ? "Opportunity" : kindLabel(opp.kind)} for {categoryLabel(opp.category).toLowerCase()}
               </span>
             </p>
             {opp.location && <p><PinIcon /><span class="min-w-0">{opp.location}</span></p>}

@@ -101,7 +101,7 @@ export function OpportunityView({ opp, applicationId, onTodo, onShare, title, in
           </p>
         </div>
         <aside aria-label="Details" className="flex flex-col gap-3 text-callout text-ink @max-4xl:order-first @2xl:@max-4xl:flex-row @2xl:@max-4xl:flex-wrap @2xl:@max-4xl:gap-x-6 @4xl:pt-1">
-          <p className={FACT}><Shapes aria-hidden="true" className={FACT_ICON} />{KIND_LABELS[opp.kind] ?? opp.kind} for {(CATEGORY_LABELS[opp.category] ?? opp.category).toLowerCase()}</p>
+          <p className={FACT}><Shapes aria-hidden="true" className={FACT_ICON} />{opp.kind === "other" ? "Opportunity" : (KIND_LABELS[opp.kind] ?? opp.kind)} for {(CATEGORY_LABELS[opp.category] ?? opp.category).toLowerCase()}</p>
           {opp.location ? <p className={FACT}><MapPin aria-hidden="true" className={FACT_ICON} /><span className="min-w-0">{opp.location}</span></p> : null}
           {opp.in_review ? <p className={FACT}><EyeOff aria-hidden="true" className={FACT_ICON} />Only you can see this until it's reviewed</p> : null}
         </aside>

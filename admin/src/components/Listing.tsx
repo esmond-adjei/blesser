@@ -182,7 +182,7 @@ export function Listing({
           </p>
           <p>
             <Shapes />
-            {kindLabel(item.kind)} for{" "}
+            {item.kind === "other" ? "Opportunity" : kindLabel(item.kind)} for{" "}
             {(AUDIENCES[item.category] ?? item.category).toLowerCase()}
           </p>
           {(item.location || !!item.countries.length) && (

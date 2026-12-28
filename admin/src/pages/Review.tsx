@@ -264,7 +264,7 @@ export default function Review() {
                       {item.organization}
                     </span>
                     <span className="mt-1 block text-footnote text-ink-secondary">
-                      {kindLabel(item.kind)} for{" "}
+                      {item.kind === "other" ? "Opportunity" : kindLabel(item.kind)} for{" "}
                       {audienceNames([item.category]).toLowerCase()}
                     </span>
                     {tab === "review" &&
