@@ -2,7 +2,7 @@ name: Images
 
 # Pushing to deploy runs the CI checks, then builds and pushes every image to Docker Hub.
 # Needs secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN. Optional variables:
-# DOCKERHUB_NAMESPACE (defaults to the username), VITE_API_URL, VITE_SITE_URL, VITE_ADMIN_URL.
+# DOCKERHUB_NAMESPACE (defaults to the username), VITE_API_URL, VITE_SITE_URL, VITE_ADMIN_URL, BLESSER_CONTACT_EMAIL.
 on:
   push:
     branches: [deploy]
@@ -73,5 +73,6 @@ jobs:
             VITE_API_URL=${{ vars.VITE_API_URL }}
             VITE_SITE_URL=${{ vars.VITE_SITE_URL }}
             VITE_ADMIN_URL=${{ vars.VITE_ADMIN_URL }}
+            VITE_CONTACT_EMAIL=${{ vars.BLESSER_CONTACT_EMAIL }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}

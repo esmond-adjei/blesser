@@ -103,6 +103,7 @@ services:
     environment:
       API_INTERNAL_URL: http://api:8000
       PUBLIC_APP_URL: ${APP_BASE_URL}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       SITE_URL: ${SITE_URL}
     depends_on:
       api: { condition: service_healthy }
