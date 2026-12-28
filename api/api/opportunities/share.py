@@ -263,8 +263,12 @@ def _site() -> str:
     return settings.site_url.rstrip("/")
 
 
+#: Keep in step with DESIGN_VERSION in site/src/lib/share/render.ts.
+IMAGE_DESIGN = "2"
+
+
 def _version(opp: m.Opportunity) -> str:
-    stamp = f"{opp.updated_at.isoformat() if opp.updated_at else ''}|{opp.status}"
+    stamp = f"{IMAGE_DESIGN}|{opp.updated_at.isoformat() if opp.updated_at else ''}|{opp.status}"
     return hashlib.sha256(stamp.encode()).hexdigest()[:10]
 
 
