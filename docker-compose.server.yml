@@ -1,0 +1,49 @@
+# Adds public routing to docker-compose.prod.yml on a server whose Traefik (such as
+# Coolify's) listens on a network named "coolify"; see "A server with Coolify" in docs/deployment.md.
+services:
+  db:
+    mem_limit: 512m
+  api:
+    mem_limit: 768m
+  worker:
+    mem_limit: 1536m
+  webapp:
+    mem_limit: 128m
+  admin:
+    mem_limit: 128m
+  site:
+    mem_limit: 512m
+
+  edge:
+    mem_limit: 128m
+    networks: [default, coolify]
+    volumes: !override
+      - ./ops/nginx/hosts.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 3s
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: coolify
+      traefik.http.services.blesser.loadbalancer.server.port: "80"
+      traefik.http.middlewares.blesser-https.redirectscheme.scheme: https
+      traefik.http.routers.blesser-http.rule: Host(`${SITE_HOST:?}`) || Host(`${APP_HOST:?}`) || Host(`${ADMIN_HOST:?}`)
+      traefik.http.routers.blesser-http.entrypoints: http
+      traefik.http.routers.blesser-http.middlewares: blesser-https
+      traefik.http.routers.blesser-site.rule: Host(`${SITE_HOST}`)
+      traefik.http.routers.blesser-site.entrypoints: https
+      traefik.http.routers.blesser-site.service: blesser
+      traefik.http.routers.blesser-site.tls.certresolver: letsencrypt
+      traefik.http.routers.blesser-app.rule: Host(`${APP_HOST}`)
+      traefik.http.routers.blesser-app.entrypoints: https
+      traefik.http.routers.blesser-app.service: blesser
+      traefik.http.routers.blesser-app.tls.certresolver: letsencrypt
+      traefik.http.routers.blesser-admin.rule: Host(`${ADMIN_HOST}`)
+      traefik.http.routers.blesser-admin.entrypoints: https
+      traefik.http.routers.blesser-admin.service: blesser
+      traefik.http.routers.blesser-admin.tls.certresolver: letsencrypt
+
+networks:
+  coolify:
+    external: true

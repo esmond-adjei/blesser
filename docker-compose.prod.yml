@@ -16,6 +16,8 @@ x-backend: &backend
   logging: *logging
   environment: &backend-env
     APP_ENV: production
+    # Private ranges only: the proxies in front, so rate limits see each visitor's address.
+    FORWARDED_ALLOW_IPS: 127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fd00::/8
     DATABASE_URL: postgresql+asyncpg://blesser:${POSTGRES_PASSWORD:?use letters and digits}@db:5432/blesser
     UPLOAD_DIR: /app/uploads
     AUTH_SECRET: ${AUTH_SECRET:?}

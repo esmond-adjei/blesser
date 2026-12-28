@@ -44,3 +44,17 @@ def test_uploads_pass_nginx_and_production_publishes_no_ports():
     assert not any("ports" in service for service in prod["services"].values())
     for name in ("api", "worker"):
         assert prod["services"][name]["environment"]["APP_ENV"] == "production"
+
+
+def test_production_sees_each_visitors_address():
+    from uvicorn.middleware.proxy_headers import _TrustedHosts
+
+    prod = yaml.safe_load((COMPOSE.parent / "docker-compose.prod.yml").read_text())
+    trusted = _TrustedHosts(prod["services"]["api"]["environment"]["FORWARDED_ALLOW_IPS"])
+    chain = "9.9.9.9, 41.66.200.10, 10.0.1.5, 172.20.0.4"
+    assert trusted.get_trusted_client_address(chain)[0] == "41.66.200.10"
+
+
+def test_server_overlay_publishes_no_ports():
+    text = (COMPOSE.parent / "docker-compose.server.yml").read_text()
+    assert "ports:" not in text

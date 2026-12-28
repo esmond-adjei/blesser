@@ -25,6 +25,24 @@ docker compose -f docker-compose.prod.yml up -d
 
 Point the public proxy at `webapp:80`, `admin:80` and `edge:80`.
 
+## A server with Coolify
+
+`docker-compose.server.yml` puts the production stack behind a Traefik that is already running on a network named `coolify`. One nginx, `edge`, is public and serves three addresses: the site, the member app and the admin console.
+
+First time:
+
+1. Point an A record for each address at the server.
+2. Create `blesser-deploy/.env` on the server (mode 600) with the settings below, `COMPOSE_FILE=docker-compose.prod.yml:docker-compose.server.yml`, `IMAGE_PREFIX`, `IMAGE_TAG`, `SITE_HOST`, `APP_HOST` and `ADMIN_HOST`.
+3. Set the GitHub variables `VITE_SITE_URL`, `VITE_ADMIN_URL` and `BLESSER_CONTACT_EMAIL`, which are built into the web app.
+
+Each release: push `deploy`, wait for the Images workflow, then
+
+```bash
+ops/release.sh <short commit SHA>
+```
+
+It backs up, pulls, restarts and waits until everything is healthy. Pass an earlier SHA to go back, as long as no migration ran in between.
+
 ## Wiring
 
 Two modes:
