@@ -80,7 +80,7 @@ The logo has three animations. Only its own parts move (the three steps, the sun
 
 - Lucide icons (the `lucide-react` package), 24-unit grid, 1.75px stroke, drawn at 18px in buttons, 14px in chips and 20px in navigation. Icons inherit `currentColor`.
 - Icons accompany a word; icon-only buttons need an `aria-label` and a tooltip.
-- The Sunrise mark (see Logos), a half sun rising behind three steps, is the only custom glyph outside the member app's menu. The member app's menu has its own six icons (`webapp/src/components/layout/navIcons.tsx`), outlined at rest and filled when selected. The mark's geometry is the brand's one motif: the empty-state sunrise is its sun alone on the horizon, and the cover is built from it. Do not draw other illustrations, and do not use people illustrations in empty states.
+- The Sunrise mark (see Logos), a half sun rising behind three steps, is the only custom glyph outside the member app's menu. The member app's menu has its own six icons (`webapp/src/components/layout/navIcons.tsx`), outlined at rest and filled when selected. The mark's geometry is the brand's one motif: the empty-state sunrise is its sun alone on the horizon, and the cover is built from it. The one other drawing is the woven cloth (see Restraint). Do not draw other illustrations, and do not use people illustrations in empty states.
 
 ## The three surfaces
 
@@ -92,6 +92,7 @@ The logo has three animations. Only its own parts move (the three steps, the sun
 
 Lessons from the Frontier Design critique rubric and its list of patterns that make a page read as machine-made. Check every screen against them before shipping.
 
+- The woven cloth (`OpportunityCloth`, `ClothBand`) appears in two places only: an opportunity's share card and the header of its own page. Never in lists, reading panes, side panels, backgrounds or empty states, and never two on a screen.
 - No label above a heading. A small all-caps line over a section title only repeats it; let the heading speak. Uppercase text with wide tracking is not part of the type scale.
 - No emphasis tricks in headlines: no italic or serif word, no coloured span, no glow or blur behind a hero.
 - Arrows only where they mean something: the external-link arrow on links that leave Blesser. Links and buttons do not get a trailing arrow, and a link is not wrapped in an icon disc.

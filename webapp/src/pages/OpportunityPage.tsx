@@ -38,6 +38,7 @@ export function OpportunityPage() {
   return (
     <div className="mx-auto max-w-6xl max-md:-mx-4 max-md:-mt-5 max-md:pb-6 md:[&_header]:rounded-xl">
       <OpportunityView
+        cloth
         opp={opp}
         applicationId={tracked.data?.[opp.id]}
         onTodo={() => setDialog("todo")}
