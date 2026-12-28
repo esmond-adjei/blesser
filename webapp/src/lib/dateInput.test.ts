@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { parseDate, parseMonth, parseTime, showDate, showMonth } from "./dateInput"
+import { parseDate, parseMonth, parseTime, showDate, showMonth } from "@blesser/ui/controls"
 
 const now = new Date(2026, 11, 28)
 

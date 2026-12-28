@@ -1,7 +1,7 @@
 import * as React from "react"
 import { Link } from "react-router-dom"
 import { Logo, Wordmark, cn } from "@blesser/ui"
-import { ClimbScene } from "./ClimbScene"
+import { ClimbScene } from "@blesser/ui/controls"
 
 export const authLink =
   "inline-flex min-h-6 items-center rounded-sm text-callout font-semibold text-link hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus pointer-coarse:min-h-control-md"

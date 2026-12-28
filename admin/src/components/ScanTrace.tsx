@@ -1,17 +1,43 @@
 import { Chip } from "@blesser/ui";
 import type { Scan } from "../lib/api";
-import { describeLog, parseSummary, shortUrl, timeSpan, titleCase, type Step } from "../lib/scanTrace";
+import {
+  describeLog,
+  parseSummary,
+  shortUrl,
+  timeSpan,
+  titleCase,
+  type Step,
+} from "../lib/scanTrace";
+import { audienceNames } from "../lib/labels";
 import { formatDate } from "./shared";
 
 type Task = NonNullable<Scan["tasks"]>[number];
 
-export const AUDIENCE: Record<string, string> = { startup: "Startups", research: "Researchers", student: "Students" };
-
+const STATUS: Record<string, string> = {
+  done: "Finished",
+  cancelled: "Stopped",
+};
 const statusTone = (status: string) =>
-  status === "done" ? "forest" : status === "running" ? "sun" : status === "failed" ? "critical" : "neutral";
+  status === "done"
+    ? "forest"
+    : status === "running"
+      ? "sun"
+      : status === "failed"
+        ? "critical"
+        : "neutral";
 
 const clock = (at: string) =>
-  at ? new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+  at
+    ? new Date(at).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })
+    : "";
+
+export const ScanStatus = ({ status }: { status: string }) => (
+  <Chip tone={statusTone(status)}>{STATUS[status] ?? titleCase(status)}</Chip>
+);
 
 export function ScanTrace({ scan }: { scan: Scan }) {
   const tasks = scan.tasks ?? [];
@@ -21,10 +47,10 @@ export function ScanTrace({ scan }: { scan: Scan }) {
     <div className="trace">
       <header className="trace-head">
         <h3>
-          {scan.categories.map((c) => AUDIENCE[c] ?? c).join(", ")} in {scan.region}
+          {audienceNames(scan.categories)} in {scan.region}
         </h3>
         <p className="subline">
-          {scan.owner_email || "Owner not provided"}, {formatDate(scan.created_at)}
+          {scan.owner_email || "Not recorded"}, {formatDate(scan.created_at)}
         </p>
         {scan.focus ? <p className="trace-focus">{scan.focus}</p> : null}
       </header>
@@ -32,7 +58,7 @@ export function ScanTrace({ scan }: { scan: Scan }) {
         <div>
           <dt>Status</dt>
           <dd>
-            <Chip tone={statusTone(scan.status)}>{scan.status === "done" ? "Finished" : titleCase(scan.status)}</Chip>
+            <ScanStatus status={scan.status} />
           </dd>
         </div>
         <div>
@@ -53,9 +79,7 @@ export function ScanTrace({ scan }: { scan: Scan }) {
       {tasks.length ? (
         tasks.map((task) => <TaskTrace key={task.id} task={task} />)
       ) : (
-        <p className="text-ink-secondary">
-          No trace was included in this scan. Running scans refresh every 10 seconds.
-        </p>
+        <p className="text-ink-secondary">No activity recorded yet.</p>
       )}
     </div>
   );
@@ -69,8 +93,10 @@ function TaskTrace({ task }: { task: Task }) {
     <section className="trace-task">
       <div className="trace-task-head">
         <h3>{titleCase(task.task_type)}</h3>
-        {target ? <Chip>{AUDIENCE[target] ?? titleCase(target)}</Chip> : null}
-        {task.status === "done" ? null : <Chip tone={statusTone(task.status)}>{titleCase(task.status)}</Chip>}
+        {target ? <Chip>{audienceNames([target])}</Chip> : null}
+        {task.status === "done" ? null : (
+          <Chip tone={statusTone(task.status)}>{titleCase(task.status)}</Chip>
+        )}
       </div>
       {task.error ? <p className="error">{task.error}</p> : null}
       {summary.lead.map((line) => (
@@ -100,7 +126,12 @@ function TaskTrace({ task }: { task: Task }) {
               <li key={item.url}>
                 <div>
                   <strong>{item.title || shortUrl(item.url, 48)}</strong>
-                  <a href={item.url} target="_blank" rel="noreferrer noopener" className="subline">
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="subline"
+                  >
                     {shortUrl(item.url)}
                   </a>
                 </div>
@@ -128,7 +159,9 @@ function TaskTrace({ task }: { task: Task }) {
       {task.log?.length ? (
         <details className="trace-fold">
           <summary>Raw log</summary>
-          <pre className="source-excerpt">{JSON.stringify(task.log, null, 2)}</pre>
+          <pre className="source-excerpt">
+            {JSON.stringify(task.log, null, 2)}
+          </pre>
         </details>
       ) : null}
     </section>
@@ -137,7 +170,11 @@ function TaskTrace({ task }: { task: Task }) {
 
 function OutcomeChip({ outcome }: { outcome: string }) {
   if (outcome.startsWith("saved")) return <Chip tone="forest">Saved</Chip>;
-  return <Chip tone={outcome === "fetch failed" ? "critical" : "neutral"}>{titleCase(outcome)}</Chip>;
+  return (
+    <Chip tone={outcome === "fetch failed" ? "critical" : "neutral"}>
+      {titleCase(outcome)}
+    </Chip>
+  );
 }
 
 function StepRow({ step }: { step: Step }) {
@@ -148,7 +185,11 @@ function StepRow({ step }: { step: Step }) {
         <strong>{step.label}</strong>
         {step.ok ? null : <Chip tone="critical">Failed</Chip>}
         {step.detail ? (
-          <span className="trace-detail">{step.detail.startsWith("http") ? shortUrl(step.detail, 80) : step.detail}</span>
+          <span className="trace-detail">
+            {step.detail.startsWith("http")
+              ? shortUrl(step.detail, 80)
+              : step.detail}
+          </span>
         ) : null}
         {step.result ? (
           <details className="trace-result">

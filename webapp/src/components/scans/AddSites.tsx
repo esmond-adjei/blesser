@@ -8,7 +8,7 @@ import { parseSources, sourceKey, type ParsedSource } from "../../lib/parseSourc
 import { siteLabel } from "../../lib/scanLog"
 import { toastError, toastSuccess } from "../../lib/toast"
 import type { OpportunityCategory } from "../../lib/types"
-import { Select } from "../ui/select"
+import { Select } from "@blesser/ui/controls"
 
 type Edit = Partial<Pick<ParsedSource, "category" | "note">> & { skip?: boolean }
 

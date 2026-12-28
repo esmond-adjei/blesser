@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation, useOutletContext } from "react-router-dom"
 import { cn } from "@blesser/ui"
 import { useShellHeader } from "../../components/layout/shellHeader"
 import { useScrollFade } from "../../components/ui/scrollFade"
-import { useIsMobile } from "../../hooks/use-mobile"
+import { useIsMobile } from "@blesser/ui/controls"
 
 const TABS: { to: string; label: string; also?: string }[] = [
   { to: "/kit/profile", label: "Profile" },

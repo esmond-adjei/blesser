@@ -1,7 +1,7 @@
 import * as React from "react"
 import { Check, ChevronDown } from "lucide-react"
 import { cn } from "@blesser/ui"
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
+import { Popover, PopoverContent, PopoverTrigger } from "@blesser/ui/controls"
 import { CATEGORY_LABELS, KIND_LABELS } from "../../lib/opportunities"
 import { MAX_SCAN_KINDS, SCAN_KINDS, kindsPhrase } from "../../lib/scanKinds"
 import type { OpportunityCategory, OpportunityKind } from "../../lib/types"

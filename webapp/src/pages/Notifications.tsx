@@ -10,12 +10,11 @@ import { formatAgo, formatDate } from "../lib/format"
 import { entryText, inboxSections, type InboxEntry } from "../lib/inbox"
 import { moveBetweenRows } from "../lib/rows"
 import { toastError } from "../lib/toast"
-import { Checkbox } from "../components/ui/checkbox"
+import { Checkbox, ActionContextMenu, ActionMenuButton, type MenuAction } from "@blesser/ui/controls"
 import { Centred } from "../components/feedback/Centred"
 import { NavIcon } from "../components/layout/navIcons"
 import { useShellHeader } from "../components/layout/shellHeader"
 import { Segmented } from "../components/layout/PageHeader"
-import { ActionContextMenu, ActionMenuButton, type MenuAction } from "../components/ui/menu"
 
 const KIND: Record<string, { icon: React.ReactNode; tile?: string }> = {
   scan_finished: { icon: <NavIcon name="scans" /> },

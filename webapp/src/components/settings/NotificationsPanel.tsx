@@ -7,11 +7,9 @@ import { formatAgo } from "../../lib/format"
 import { browserTimezone, currentSubscription, disablePush, enablePush, permission, pushSupport } from "../../lib/push"
 import { toastError, toastInfo, toastSuccess } from "../../lib/toast"
 import { ErrorState } from "../feedback/EmptyState"
-import { Combobox } from "../ui/combobox"
-import { TimeField } from "../ui/date-field"
+import { Combobox, TimeField, Popover, PopoverContent, PopoverTrigger, Switch } from "@blesser/ui/controls"
 import { Skeleton, SkeletonStack } from "../ui/feedback"
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
-import { SettingRow, SettingsGroup, Switch } from "./controls"
+import { SettingRow, SettingsGroup } from "./controls"
 import { useSaveQueue } from "./useSaveQueue"
 
 type Prefs = api.NotificationPreferences

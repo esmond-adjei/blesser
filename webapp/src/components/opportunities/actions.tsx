@@ -9,7 +9,7 @@ import { googleCalendarUrl, useTrackOpportunity } from "../../lib/opportunities"
 import { toastError, toastSuccess } from "../../lib/toast"
 import type { Opportunity } from "../../lib/types"
 import { ConfirmDialog } from "../kit/parts"
-import type { MenuAction } from "../ui/menu"
+import type { MenuAction } from "@blesser/ui/controls"
 
 /** On the For you list: which of the member's fields the listing mentions. */
 function MatchLine({ opp }: { opp: Opportunity }) {

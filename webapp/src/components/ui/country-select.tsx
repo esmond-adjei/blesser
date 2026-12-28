@@ -1,9 +1,7 @@
 import * as React from "react"
 import { ChevronDown, Globe } from "lucide-react"
 import { cn } from "@blesser/ui"
-import { useTouch } from "../../hooks/use-mobile"
-import { SearchList } from "./combobox"
-import { PickerPanel, type Option } from "./options"
+import { useTouch, SearchList, PickerPanel, type Option } from "@blesser/ui/controls"
 
 // Each flag is its own asset, fetched only when shown.
 const FLAG_URLS = import.meta.glob("../../../../node_modules/country-flag-icons/3x2/*.svg", {

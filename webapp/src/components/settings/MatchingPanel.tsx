@@ -22,9 +22,9 @@ import type { AlertFrequency, MatchProfile, MatchProfileInput, SavedSearch } fro
 import { toastError, toastSuccess } from "../../lib/toast"
 import { ErrorState } from "../feedback/EmptyState"
 import { SkeletonStack } from "../ui/feedback"
-import { Select } from "../ui/select"
+import { Select, Switch } from "@blesser/ui/controls"
 import { CountrySelect } from "../ui/country-select"
-import { SettingRow, SettingsGroup, Switch } from "./controls"
+import { SettingRow, SettingsGroup } from "./controls"
 import { useSaveQueue } from "./useSaveQueue"
 
 const MAX_FIELDS = 12

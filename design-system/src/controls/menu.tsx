@@ -1,7 +1,8 @@
 import * as React from "react"
 import { ContextMenu as Ctx, DropdownMenu as Drop } from "radix-ui"
 import { Check, ChevronRight, MoreHorizontal } from "lucide-react"
-import { Button, buttonVariants, cn } from "@blesser/ui"
+import { Button, buttonVariants } from "../components/Button"
+import { cn } from "../lib"
 
 export type MenuAction =
   | { kind?: "item"; label: string; icon?: React.ReactNode; onSelect?: () => void; href?: string; danger?: boolean; disabled?: boolean }

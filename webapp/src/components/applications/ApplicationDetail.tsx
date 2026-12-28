@@ -7,8 +7,7 @@ import { useTodoMutations, useTodos } from "../../lib/opportunities"
 import { toastError } from "../../lib/toast"
 import type { Application, RequirementItem } from "../../lib/types"
 import { TodoRow, todayIso } from "../todos/TodoList"
-import { Checkbox } from "../ui/checkbox"
-import { DateField } from "../ui/date-field"
+import { Checkbox, DateField } from "@blesser/ui/controls"
 
 /** The editable application detail shared by the drawer and the full page. */
 export function ApplicationDetail({ app, heading: Heading = "h3" }: { app: Application; heading?: "h2" | "h3" }) {

@@ -1,6 +1,7 @@
 /* Generated from tokens.json by scripts/build-tokens.mjs (npm run tokens). Do not edit. */
 
 @source "./components";
+@source "./controls";
 
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 

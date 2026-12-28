@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { Protected, useAuth } from "./lib/auth";
 import * as api from "./lib/api";
 import SignIn from "./pages/SignIn";
+import Review from "./pages/Review";
 import Opportunities from "./pages/Opportunities";
 import Duplicates from "./pages/Duplicates";
 import Curation from "./pages/Curation";
@@ -40,12 +41,10 @@ import Audit from "./pages/Audit";
 import SettingsPage from "./pages/Settings";
 
 const navigation: {
-  group: string;
   admin?: boolean;
   items: { path: string; label: string; icon: LucideIcon }[];
 }[] = [
   {
-    group: "Editorial",
     items: [
       { path: "/review", label: "Review queue", icon: ClipboardCheck },
       { path: "/opportunities", label: "Opportunities", icon: Rows3 },
@@ -57,7 +56,6 @@ const navigation: {
     ],
   },
   {
-    group: "Manage",
     admin: true,
     items: [
       { path: "/people", label: "People", icon: Users },
@@ -91,6 +89,7 @@ function Shell() {
     <NavLink to="/review" className="wordmark" aria-label="Blesser admin home">
       <Logo title="" />
       <Wordmark />
+      <span className="wordmark-tag">Admin</span>
     </NavLink>
   );
   return (
@@ -104,7 +103,6 @@ function Shell() {
           variant="quiet"
           icon={<Menu />}
           aria-label="Open navigation"
-          title="Open navigation"
           aria-expanded={menuOpen}
           aria-controls="admin-sidebar"
           onClick={() => setMenuOpen(true)}
@@ -127,7 +125,6 @@ function Shell() {
             size="sm"
             icon={<X />}
             aria-label="Close navigation"
-            title="Close navigation"
             onClick={() => setMenuOpen(false)}
           />
         </div>
@@ -135,8 +132,7 @@ function Shell() {
           {navigation
             .filter((group) => !group.admin || user?.role === "admin")
             .map((group) => (
-              <div key={group.group} className="nav-group">
-                <p className="nav-group-label">{group.group}</p>
+              <div key={group.items[0]?.path} className="nav-group">
                 {group.items.map(({ path, label, icon: Icon }) => (
                   <NavLink
                     key={path}
@@ -145,7 +141,7 @@ function Shell() {
                       `nav-link ${isActive ? "active" : ""}`
                     }
                   >
-                    <Icon size={18} strokeWidth={1.75} />
+                    <Icon size={19} strokeWidth={2} />
                     {label}
                   </NavLink>
                 ))}
@@ -156,16 +152,13 @@ function Shell() {
           <span className="avatar" aria-hidden="true">
             {initials(name)}
           </span>
-          <span className="sidebar-user-text">
-            <strong title={name}>{name}</strong>
-            <span>{user?.role === "admin" ? "Admin" : "Editor"}</span>
-          </span>
+          <strong title={name}>{name}</strong>
           <Button
             size="sm"
             variant="quiet"
             icon={<LogOut />}
             aria-label="Sign out"
-            title="Sign out"
+            data-tooltip="Sign out"
             onClick={() => {
               void api
                 .logout()
@@ -179,7 +172,7 @@ function Shell() {
         </div>
       </aside>
       <main id="main" className="main-content">
-        <div key={pathname.split("/")[1]} className="page-enter">
+        <div key={pathname.split("/")[1]} className="page nice-scroll bl-enter">
           <Outlet />
         </div>
       </main>
@@ -198,12 +191,9 @@ class ErrorBoundary extends Component<
     return this.state.failed ? (
       <EmptyState
         error
-        title="This view could not be displayed"
-        description="Reload the workspace to try again."
+        title="This page could not be shown"
         action={
-          <Button onClick={() => window.location.reload()}>
-            Reload workspace
-          </Button>
+          <Button onClick={() => window.location.reload()}>Reload</Button>
         }
       />
     ) : (
@@ -225,7 +215,7 @@ export default function App() {
             }
           >
             <Route index element={<Navigate to="/review" replace />} />
-            <Route path="review" element={<Opportunities review />} />
+            <Route path="review" element={<Review />} />
             <Route path="opportunities" element={<Opportunities />} />
             <Route path="duplicates" element={<Duplicates />} />
             <Route path="curation" element={<Curation />} />

@@ -294,6 +294,10 @@ export type OpportunityInput = Pick<
   | "editor_note"
   | "review_reason"
 >;
+/** Without a slug, the server makes one or keeps the current one. */
+export type OpportunityDraft = Omit<OpportunityInput, "slug"> & {
+  slug?: string;
+};
 export type CollectionInput = Omit<Collection, "id">;
 export type BulkAction =
   "publish_public" | "publish_members" | "archive" | "hide" | "to_review";
@@ -510,21 +514,9 @@ const idPath = (id: string) => encodeURIComponent(id);
 export const me = () => request("/auth/me", userSchema);
 export const opportunities = (params: OpportunityQuery = {}) =>
   request(`/opportunities${query(params)}`, page(opportunitySchema));
-export const counts = () =>
-  request(
-    "/opportunities/counts",
-    s.shape({
-      in_review: s.number,
-      members_only: s.number,
-      published_public: s.number,
-      archived: s.number,
-      hidden: s.number,
-      draft: s.number,
-    }),
-  );
 export const opportunity = (id: string) =>
   request(`/opportunities/${idPath(id)}`, detailSchema);
-export const createOpportunity = (body: OpportunityInput) =>
+export const createOpportunity = (body: OpportunityDraft) =>
   request("/opportunities", opportunitySchema, "POST", body);
 export const updateOpportunity = (
   id: string,

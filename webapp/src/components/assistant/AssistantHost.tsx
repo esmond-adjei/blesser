@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { useLocation, useNavigate } from "react-router-dom"
 import { Maximize2, PanelRight, PictureInPicture2, X } from "lucide-react"
 import { Button, cn } from "@blesser/ui"
-import { useIsMobile } from "../../hooks/use-mobile"
+import { useIsMobile } from "@blesser/ui/controls"
 import { assistantHref } from "../../lib/assistant"
 import { useAuth } from "../../lib/auth"
 import { usePaneSize } from "../../lib/paneSize"

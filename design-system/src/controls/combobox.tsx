@@ -1,7 +1,8 @@
 import * as React from "react"
 import { ChevronDown, Search } from "lucide-react"
-import { Input, cn } from "@blesser/ui"
-import { useTouch } from "../../hooks/use-mobile"
+import { Input } from "../components/Field"
+import { cn } from "../lib"
+import { useTouch } from "./use-mobile"
 import { LONG_LIST, OptionList, PickerPanel, labelOf, listKeys, type Option } from "./options"
 
 export interface ComboboxProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "list"> {

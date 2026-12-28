@@ -1,4 +1,4 @@
-import type { Option } from "../ui/options"
+import type { Option } from "@blesser/ui/controls"
 
 export const GENDERS: Option[] = ["Woman", "Man", "Non-binary", "Prefer not to say"].map((g) => ({ value: g, label: g }))
 

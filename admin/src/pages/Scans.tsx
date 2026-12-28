@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Chip, Field, Textarea } from "@blesser/ui";
+import { Button, Field, Textarea } from "@blesser/ui";
 import * as api from "../lib/api";
-import { titleCase } from "../lib/scanTrace";
-import { AUDIENCE, ScanTrace } from "../components/ScanTrace";
+import { AUDIENCES, audienceNames } from "../lib/labels";
+import { ScanStatus, ScanTrace } from "../components/ScanTrace";
 import {
   MutationError,
   PageHeader,
   Pagination,
+  CategoryChecks,
   Panel,
   QueryState,
   formatDate,
@@ -29,7 +30,6 @@ export default function Scans() {
     <>
       <PageHeader
         title="Scans"
-        description="Follow discovery across all accounts and start a staff scan."
         action={
           <Button variant="primary" onClick={() => setStarting(true)}>
             Start a scan
@@ -40,66 +40,39 @@ export default function Scans() {
         query={scans}
         empty={!scans.data?.length}
         emptyTitle="No scans yet"
-        emptyDescription="Start one to look for new opportunities."
       >
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Scan</th>
-                <th>Owner</th>
-                <th>Status</th>
-                <th>Started</th>
                 <th>Added</th>
-                <th>
-                  <span className="sr-only">Actions</span>
-                </th>
+                <th>Status</th>
+                <th>By</th>
+                <th>Started</th>
               </tr>
             </thead>
             <tbody>
               {scans.data?.map((scan) => (
                 <tr key={scan.id}>
                   <td className="title-cell">
-                    <strong>
-                      {scan.categories.map((c) => AUDIENCE[c] ?? c).join(", ")}
-                    </strong>
-                    <span className="subline">
-                      {scan.region}
-                      {scan.focus ? `, ${scan.focus}` : ""}
-                    </span>
-                  </td>
-                  <td data-label="Owner">
-                    {scan.owner_email || "Owner not provided"}
-                  </td>
-                  <td data-label="Status">
-                    <Chip
-                      tone={
-                        scan.status === "running"
-                          ? "sun"
-                          : scan.status === "done"
-                            ? "forest"
-                            : scan.status === "failed"
-                              ? "critical"
-                              : "neutral"
-                      }
+                    <button
+                      className="row-open"
+                      onClick={() => setSelected(scan)}
                     >
-                      {scan.status === "done"
-                        ? "Finished"
-                        : scan.status === "running"
-                          ? "Running"
-                          : scan.status === "cancelled"
-                            ? "Stopped"
-                            : titleCase(scan.status)}
-                    </Chip>
-                  </td>
-                  <td className="nowrap" data-label="Started">
-                    {formatDate(scan.created_at)}
+                      {audienceNames(scan.categories)} in {scan.region}
+                    </button>
+                    {scan.focus && (
+                      <span className="subline line-clamp-2">{scan.focus}</span>
+                    )}
                   </td>
                   <td data-label="Added">{scan.opportunities_added}</td>
-                  <td>
-                    <Button size="sm" onClick={() => setSelected(scan)}>
-                      View trace
-                    </Button>
+                  <td data-label="Status">
+                    <ScanStatus status={scan.status} />
+                  </td>
+                  <td data-label="By">{scan.owner_email || "Not recorded"}</td>
+                  <td className="nowrap" data-label="Started">
+                    {formatDate(scan.created_at)}
                   </td>
                 </tr>
               ))}
@@ -115,7 +88,7 @@ export default function Scans() {
       />
       {starting && <StartScan onClose={() => setStarting(false)} />}
       {current && (
-        <Panel title="Scan trace" onClose={() => setSelected(null)}>
+        <Panel title="Scan" onClose={() => setSelected(null)}>
           <ScanTrace scan={current} />
         </Panel>
       )}
@@ -150,49 +123,29 @@ function StartScan({ onClose }: { onClose: () => void }) {
             });
         }}
       >
-        <p className="text-ink-secondary">
-          The discovery agent will find and check opportunities for the
-          audiences you choose.
-        </p>
-        <fieldset>
-          <legend>Look for</legend>
-          {[
-            ["startup", "Startups"],
-            ["research", "Researchers"],
-            ["student", "Students"],
-          ].map(([value, label]) => (
-            <label className="checkbox-label" key={value}>
-              <input
-                type="checkbox"
-                checked={categories.includes(value)}
-                onChange={(e) =>
-                  setCategories(
-                    e.target.checked
-                      ? [...categories, value]
-                      : categories.filter((item) => item !== value),
-                  )
-                }
-              />
-              {label}
-            </label>
-          ))}
-        </fieldset>
+        <CategoryChecks
+          legend="Look for"
+          options={AUDIENCES}
+          value={categories}
+          onChange={setCategories}
+        />
         <Field
           label="Region"
           required
           value={region}
           onChange={(e) => setRegion(e.target.value)}
         />
-        <Field
-          label="Focus"
-          hint="Optional, such as climate grants or postgraduate funding."
-        >
-          <Textarea value={focus} onChange={(e) => setFocus(e.target.value)} />
+        <Field label="Focus (optional)">
+          <Textarea
+            placeholder="Climate grants, postgraduate funding"
+            value={focus}
+            onChange={(e) => setFocus(e.target.value)}
+          />
         </Field>
         <MutationError error={start.error} />
         <Button
           type="submit"
-          variant="brand"
+          variant="primary"
           disabled={!categories.length || !region.trim() || start.isPending}
         >
           {start.isPending ? "Starting…" : "Start scan"}
