@@ -49,8 +49,9 @@ const failed = siteData instanceof ApiError
 if (failed && !STATIC_BUILD) Astro.response.status = 503
 
 const content = failed ? null : siteData.content
-const heroTitle = "Find it before it closes."
+const heroTitle = content?.hero_title || "Find it before it closes."
 const heroSubtitle =
+  content?.hero_subtitle ||
   "Ever found the right grant the week after it closed? Blesser helps startups, researchers and students in Ghana find funding in time, and see each application through."
 
 const today = new Date().toISOString().slice(0, 10)
