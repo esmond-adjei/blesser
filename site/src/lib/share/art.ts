@@ -1,5 +1,4 @@
-import { LOGO, logoSvg } from "@blesser/ui"
-import type { Dye } from "./cloth"
+import { LOGO, logoSvg, type Dye } from "@blesser/ui"
 
 // The member app's calm palette as plain values: resvg cannot resolve CSS variables.
 const C = {

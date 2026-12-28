@@ -85,7 +85,7 @@ const sourceWording =
   {
     opp && (
       <article class="wrap-anywhere">
-        <DetailHeader title={opp.title} organization={opp.organization} deadline={deadlineText} countdown={countdownFor(opp)}>
+        <DetailHeader seed={opp.slug} category={opp.category} title={opp.title} organization={opp.organization} deadline={deadlineText} countdown={countdownFor(opp)}>
           {sourceWording && <p class="m-0 mt-1 text-callout text-ink-secondary">As the source puts it: {sourceWording}</p>}
         </DetailHeader>
 

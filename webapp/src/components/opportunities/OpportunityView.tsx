@@ -1,6 +1,6 @@
 import * as React from "react"
 import { ArrowUpRight, CalendarPlus, EyeOff, ListPlus, MapPin, Share2, Shapes } from "lucide-react"
-import { Button, DaysSun, StepsScene, buttonVariants, cn, formatDay } from "@blesser/ui"
+import { Button, ClothBand, DaysSun, OpportunityCloth, buttonVariants, cn, formatDay } from "@blesser/ui"
 import { formatAgo } from "../../lib/format"
 import { CATEGORY_LABELS, KIND_LABELS, countdownFor } from "../../lib/opportunities"
 import type { Opportunity } from "../../lib/types"
@@ -43,8 +43,10 @@ export function OpportunityView({ opp, applicationId, onTodo, onShare, title, in
   const requirements = [...new Set(opp.requirements)]
   return (
     <div className="@container wrap-anywhere">
-      <header className={cn("flex items-center gap-8 px-5 py-6 @2xl:px-8 @2xl:py-8 bg-panel text-ink", inset && "pr-16")}>
-        <div className="min-w-0 flex-1 space-y-2">
+      <header className="bg-panel text-ink">
+        <ClothBand seed={opp.slug || opp.id} category={opp.category} className="@2xl:hidden" />
+        <div className={cn("flex items-center gap-8 px-5 pt-3 pb-6 @2xl:px-8 @2xl:pt-0 @2xl:pb-5", inset && "@2xl:pr-16")}>
+        <div className="min-w-0 flex-1 space-y-2 @2xl:py-6">
           {title({ className: cn("type-title-2 text-current", opp.title.length <= 70 && "@2xl:type-title-1"), children: opp.title })}
           {opp.organization ? <p className={"text-body text-ink-secondary"}>{opp.organization}</p> : null}
           <div className="flex items-center gap-3 pt-3 @2xl:pt-1">
@@ -52,7 +54,8 @@ export function OpportunityView({ opp, applicationId, onTodo, onShare, title, in
             <p className="text-headline">{closes(opp)}</p>
           </div>
         </div>
-        <StepsScene className={"fill-forest @max-2xl:hidden"}><DaysSun {...countdownFor(opp)} size="lg" /></StepsScene>
+        <OpportunityCloth seed={opp.slug || opp.id} category={opp.category} countdown={countdownFor(opp)} className="self-start @max-4xl:w-56 @max-2xl:hidden" />
+        </div>
       </header>
 
       <div className="flex items-center gap-2 border-b border-separator px-5 py-3 @max-[21rem]:px-4 @2xl:px-8">
