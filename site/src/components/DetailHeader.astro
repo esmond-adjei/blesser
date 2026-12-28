@@ -1,0 +1,28 @@
+---
+import { DaysSun, StepsScene, type DaysSunProps } from "@blesser/ui"
+
+interface Props {
+  title: string
+  organization: string
+  deadline: string
+  countdown: DaysSunProps
+}
+const { title, organization, deadline, countdown } = Astro.props
+---
+
+<header class="bg-panel">
+  <div class="site-container flex items-center gap-8 pt-6 pb-8 md:pt-8 md:pb-12">
+    <div class="min-w-0 flex-1">
+      <h1 class:list={["m-0 type-title-1 text-ink max-sm:text-[28px] max-sm:leading-[34px]", title.length <= 60 && "lg:type-hero"]}>{title}</h1>
+      {organization && <p class="m-0 mt-3 text-lg leading-7 text-ink-secondary">{organization}</p>}
+      <div class="mt-5 flex items-center gap-3">
+        <DaysSun {...countdown} size="md" className="md:hidden" />
+        <div>
+          <p class="m-0 text-headline text-ink">{deadline}</p>
+          <slot />
+        </div>
+      </div>
+    </div>
+    <StepsScene className="hidden fill-forest md:block"><DaysSun {...countdown} size="lg" /></StepsScene>
+  </div>
+</header>

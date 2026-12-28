@@ -47,14 +47,6 @@ export function checkedAgo(verifiedAt: string | null, now = new Date()): string 
   return `Checked ${days} days ago`
 }
 
-export function hostname(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "")
-  } catch {
-    return ""
-  }
-}
-
 export function isHttpUrl(url: string): boolean {
   try {
     return ["http:", "https:"].includes(new URL(url).protocol)

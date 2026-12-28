@@ -4,8 +4,9 @@ import { STATIC_BUILD } from "../lib/config"
 
 interface Props {
   title?: string
+  heading?: "h1" | "h2"
 }
-const { title = "We can't load opportunities right now" } = Astro.props
+const { title = "We can't load opportunities right now", heading } = Astro.props
 const retry = Astro.url.pathname + Astro.url.search
 ---
 
@@ -16,7 +17,7 @@ const retry = Astro.url.pathname + Astro.url.search
       <LinkEmptyState
         error
         title={title}
-        description="Our listings service didn't answer. Try again in a minute."
+        heading={heading}
         actions={[{ href: retry, label: "Try again" }]}
       />
     </section>

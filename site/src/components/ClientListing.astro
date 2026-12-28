@@ -1,32 +1,31 @@
 ---
-import { buttonVariants, cn } from "@blesser/ui"
-import CardGrid from "./CardGrid.astro"
+import { buttonVariants } from "@blesser/ui"
+import OpportunityList from "./OpportunityList.astro"
 import Pagination from "./Pagination.astro"
 import { LinkEmptyState } from "./States"
 import type { PublicOpportunity } from "../lib/api"
-import { PAGE_SIZE } from "../lib/listing"
+import { PAGE_SIZE, pagePill } from "../lib/listing"
 
 interface Props {
   items: PublicOpportunity[]
   /** Apply the /opportunities query filters (q, category, kind, closing_within, sort). */
   filters?: boolean
-  empty: { title: string; description: string; actions: { href: string; label: string }[] }
-  showCategory?: boolean
+  empty: { title: string; actions?: { href: string; label: string }[] }
+  showKind?: boolean
 }
-const { items, filters = false, empty, showCategory = true } = Astro.props
-const pill = (active: boolean) => cn(buttonVariants({ variant: active ? "brand" : "quiet", size: "md" }), "min-w-control-md tabular-nums")
+const { items, filters = false, empty, showKind } = Astro.props
 ---
 
 <div
   data-listing={filters ? "filter" : "page"}
   data-page-size={PAGE_SIZE}
-  data-pill={pill(false)}
-  data-pill-active={pill(true)}
+  data-pill={pagePill(false)}
+  data-pill-active={pagePill(true)}
   data-step={buttonVariants({ variant: "secondary", size: "md" })}
 >
-  <CardGrid items={items} listing showCategory={showCategory} />
+  <OpportunityList items={items} listing showKind={showKind} />
   <div data-empty hidden>
-    <LinkEmptyState className="mt-8" title={empty.title} description={empty.description} actions={empty.actions} />
+    <LinkEmptyState className="mt-8" {...empty} />
   </div>
   <div data-pages>
     <Pagination total={items.length} page={1} pageSize={PAGE_SIZE} />
@@ -50,11 +49,14 @@ const pill = (active: boolean) => cn(buttonVariants({ variant: active ? "brand" 
     const daysTo = (d: string) => Math.round((Date.parse(d) - Date.parse(today)) / DAY)
 
     const form = document.querySelector<HTMLFormElement>("form[role=search]")
-    if (filtering && form)
+    if (filtering && form) {
       for (const [k, v] of params) {
         const field = form.elements.namedItem(k)
-        if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) field.value = v
+        if (field instanceof HTMLInputElement || field instanceof RadioNodeList) field.value = v
       }
+      form.querySelector<HTMLElement>("[data-clear]")!.hidden = !["q", "category", "kind", "closing_within", "sort"].some(get)
+      form.dispatchEvent(new Event("filters"))
+    }
 
     const list = root.querySelector("ul")!
     const all = [...list.querySelectorAll<HTMLElement>("[data-opp]")]
@@ -97,7 +99,7 @@ const pill = (active: boolean) => cn(buttonVariants({ variant: active ? "brand" 
     )
     root.querySelector("[data-pages]")!.innerHTML =
       pages > 1
-        ? `<nav aria-label="Pages" class="mt-10 flex flex-wrap items-center justify-center gap-1">${
+        ? `<nav aria-label="Pages" class="mt-8 flex flex-wrap items-center gap-1">${
             (page > 1 ? `<a href="${href(page - 1)}" rel="prev" class="${step}">Previous</a>` : "") +
             links.join("") +
             (page < pages ? `<a href="${href(page + 1)}" rel="next" class="${step}">Next</a>` : "")

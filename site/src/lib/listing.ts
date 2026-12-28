@@ -1,3 +1,4 @@
+import { buttonVariants, cn } from "@blesser/ui"
 import type { OpportunityQuery } from "./api"
 import { CATEGORY_LABELS, CLOSING_WITHIN, KIND_LABELS } from "./format"
 
@@ -43,7 +44,5 @@ export function toQuery(f: Filters): OpportunityQuery {
 
 export const isFiltered = (f: Filters) => !!(f.q || f.category || f.kind || f.closing_within)
 
-/** How many of n cards fill whole rows of cols, at most two rows; fewer than one row shows them all. */
-export function wholeRows(n: number, cols: number): number {
-  return n < cols ? n : Math.min(2 * cols, n - (n % cols))
-}
+export const pagePill = (current: boolean) =>
+  cn(buttonVariants({ variant: "quiet" }), "min-w-control-md px-0 tabular-nums", current && "bg-forest-soft text-link hover:bg-forest-soft")

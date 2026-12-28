@@ -1,9 +1,9 @@
 ---
-import { buttonVariants, cn } from "@blesser/ui"
+import { buttonVariants, daysUntil } from "@blesser/ui"
 import Base from "../../layouts/Base.astro"
 import NotFound from "../../components/NotFound.astro"
 import ApiErrorSection from "../../components/ApiError.astro"
-import { ShieldIcon } from "../../components/icons"
+import DetailHeader from "../../components/DetailHeader.astro"
 import { ApiError, api, settle } from "../../lib/api"
 import { loginUrl, registerUrl, withBase } from "../../lib/config"
 import { cardFromTeaser } from "../../lib/share/model"
@@ -21,7 +21,11 @@ if (result instanceof ApiError) Astro.response.status = result.notFound ? 404 : 
 
 const card = teaser ? cardFromTeaser(teaser, siteHost()) : null
 const image = `/share/${encodeURIComponent(token)}`
-const imageSrc = withBase(image)
+const countdown = card && teaser && {
+  rolling: teaser.rolling && !card.closed,
+  daysLeft: card.closed ? -1 : teaser.deadline_date ? daysUntil(teaser.deadline_date) : null,
+  date: teaser.deadline_date,
+}
 const description = teaser
   ? [teaser.organization && `Offered by ${teaser.organization}`, teaser.benefits].filter(Boolean).join(". ").slice(0, 300)
   : undefined
@@ -34,62 +38,38 @@ const description = teaser
   image={teaser ? `${image}/wide.png` : undefined}
   noindex
 >
-  {result instanceof ApiError && result.notFound && <NotFound title="We couldn't find that shared opportunity" description="The link may be mistyped, or the opportunity is no longer listed. Browse what's open now instead." />}
-  {result instanceof ApiError && !result.notFound && <ApiErrorSection title="We can't load this opportunity right now" />}
+  {result instanceof ApiError && result.notFound && <NotFound title="We couldn't find that shared opportunity" />}
+  {result instanceof ApiError && !result.notFound && <ApiErrorSection heading="h1" title="We can't load this opportunity right now" />}
   {
-    teaser && card && (
-      <section class="site-container pt-6 pb-12 sm:pt-10">
-        <div class="mx-auto grid max-w-[1080px] items-center gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:gap-14">
-          <div class="min-w-0">
-            <h1 class="m-0 type-title-1 break-words text-balance text-ink">{teaser.title}</h1>
-            {teaser.organization && <p class="m-0 mt-3 text-body text-ink-secondary">Offered by {teaser.organization}</p>}
-            {teaser.benefits && <p class="m-0 mt-5 max-w-reading text-body leading-7 font-semibold text-ink">{teaser.benefits}</p>}
-            {card.deadline && <p class="m-0 mt-3 text-callout text-ink">{card.deadline}</p>}
-
-            {card.closed ? (
-              <div class="mt-8 rounded-lg bg-surface-sunk p-5">
-                <p class="m-0 text-headline text-ink">This opportunity has closed</p>
-                <p class="m-0 mt-1 text-ink-secondary">
-                  Its deadline has passed. Keep going, more are coming:{" "}
-                  <a href={withBase("/opportunities")} class="text-link underline">see what's open now</a>.
-                </p>
-              </div>
-            ) : (
-              <div class="mt-8 rounded-lg border border-separator bg-surface p-5 shadow-elevation-1">
-                <p class="m-0 text-headline text-ink">This one is for Blesser members</p>
-                <p class="m-0 mt-1 text-callout text-ink-secondary">
-                  Create a free account to see the details and apply. You'll get the official link and deadline reminders.
-                </p>
-                <div class="mt-4 flex flex-wrap gap-2">
-                  <a href={registerUrl(teaser.slug)} class={buttonVariants({ variant: "primary", size: "lg" })}>
-                    Create account
-                  </a>
-                  <a href={loginUrl()} class={cn(buttonVariants({ variant: "quiet", size: "lg" }))}>
-                    Sign in
-                  </a>
-                </div>
-              </div>
+    teaser && card && countdown && (
+      <article class="wrap-anywhere">
+        <DetailHeader title={teaser.title} organization={teaser.organization} deadline={card.deadline || "No deadline listed"} countdown={countdown} />
+        <div class="site-container pt-8 lg:pt-10">
+          <div class="flex max-w-reading flex-col gap-8">
+            {teaser.benefits && (
+              <section>
+                <h2 class="m-0 text-title-3 text-ink">What you get</h2>
+                <p class="m-0 mt-2 text-[20px] leading-[30px] font-medium whitespace-pre-line text-ink">{teaser.benefits}</p>
+              </section>
             )}
-
-            <div class="mt-5 flex gap-3 text-footnote text-ink-tertiary">
-              <span class="mt-0.5 shrink-0 text-link [&_svg]:size-4">
-                <ShieldIcon />
-              </span>
-              <p class="m-0">
-                Blesser gathers open opportunities for people in Ghana. It is not affiliated with {teaser.organization || "the organization offering this"};
-                always apply on the official page.
-              </p>
-            </div>
+            {card.closed ? (
+              <a href={withBase("/opportunities")} class={buttonVariants({ variant: "primary", size: "lg", className: "self-start" })}>See what's open</a>
+            ) : (
+              <section>
+                <h2 class="m-0 text-title-3 text-ink">Want to apply?</h2>
+                <p class="m-0 mt-2 text-ink-secondary">This one is for Blesser members. Create a free account to see the details and the official page.</p>
+                <div class="mt-5 flex flex-wrap gap-2">
+                  <a href={registerUrl(teaser.slug)} class={buttonVariants({ variant: "primary", size: "lg" })}>Create account</a>
+                  <a href={loginUrl()} class={buttonVariants({ variant: "quiet", size: "lg" })}>Sign in</a>
+                </div>
+              </section>
+            )}
+            <p class="m-0 text-callout text-ink-secondary">
+              Blesser is not affiliated with {teaser.organization || "the organization offering this"}. Always apply on the official page.
+            </p>
           </div>
-          <img
-            src={`${imageSrc}/square.png`}
-            alt=""
-            width="1080"
-            height="1080"
-            class="order-first w-full max-w-[440px] rounded-lg shadow-elevation-2 md:order-none"
-          />
         </div>
-      </section>
+      </article>
     )
   }
 </Base>

@@ -1,16 +1,16 @@
 ---
 import { buttonVariants } from "@blesser/ui"
 import { LinkEmptyState } from "../components/States"
+import { SearchField } from "../components/SearchField"
 import Base from "../layouts/Base.astro"
-import CardGrid from "../components/CardGrid.astro"
+import OpportunityList from "../components/OpportunityList.astro"
 import ClientListing from "../components/ClientListing.astro"
 import Pagination from "../components/Pagination.astro"
 import NotFound from "../components/NotFound.astro"
 import PageHeader from "../components/PageHeader.astro"
 import ApiErrorSection from "../components/ApiError.astro"
 import { ApiError, allOpportunities, api, settle } from "../lib/api"
-import { STATIC_BUILD, registerUrl, withBase } from "../lib/config"
-import { plural } from "../lib/format"
+import { STATIC_BUILD, withBase } from "../lib/config"
 import { landingFor, CATEGORY_LANDINGS, KIND_LANDINGS, LANDINGS } from "../lib/landings"
 import { PAGE_SIZE, readFilters } from "../lib/listing"
 
@@ -28,12 +28,11 @@ const result = landing
 if (!landing) Astro.response.status = 404
 else if (result instanceof ApiError && !STATIC_BUILD) Astro.response.status = 503
 
-const listHref = withBase(landing ? `/opportunities?${new URLSearchParams(landing.filter).toString()}` : "/opportunities")
 const emptyState = {
   title: "Nothing open here right now",
-  description: "New opportunities are added often, so check back soon.",
-  actions: [{ href: withBase("/opportunities"), label: "Browse opportunities" }],
+  actions: [{ href: withBase("/opportunities"), label: "Browse all opportunities" }],
 }
+const showKind = !landing || !("kind" in landing.filter)
 const siblings = landing ? ("category" in landing.filter ? CATEGORY_LANDINGS : KIND_LANDINGS.slice(0, 6)).filter((l) => l.slug !== landing.slug) : []
 ---
 
@@ -44,58 +43,40 @@ const siblings = landing ? ("category" in landing.filter ? CATEGORY_LANDINGS : K
     </Base>
   ) : (
     <Base title={landing.title} description={`${landing.intro} Open now in Ghana, checked against the official page.`} path={`/${landing.slug}`} noindex={page > 1}>
-      <PageHeader
-        big
-        title={landing.title}
-        description={landing.intro}
-        tone={"category" in landing.filter ? "forest" : "sun"}
-        illustration={landing.illustration}
-      >
-        <div slot="meta" class="mt-6 flex flex-wrap gap-3">
-          <a href={listHref} class={buttonVariants({ variant: "brand" })}>Filter and search</a>
-          <a href={registerUrl()} class={buttonVariants({ variant: "secondary" })}>Create account</a>
-        </div>
+      <PageHeader title={landing.title} illustration={landing.illustration} open={result instanceof ApiError ? undefined : result?.total}>
+        <form method="get" action={withBase("/opportunities")} role="search" class="mt-6">
+          {Object.entries(landing.filter).map(([name, value]) => <input type="hidden" name={name} value={value} />)}
+          <SearchField />
+        </form>
       </PageHeader>
 
-      <section aria-labelledby="open-now" class="site-container py-8">
+      <section aria-label="Open now" class="site-container pt-4">
         {result instanceof ApiError || !result ? (
           <ApiErrorSection />
         ) : result.items.length === 0 ? (
-          <LinkEmptyState {...emptyState} />
+          <LinkEmptyState {...emptyState} className="py-12" />
+        ) : STATIC_BUILD ? (
+          <ClientListing items={result.items} empty={emptyState} showKind={showKind} />
         ) : (
           <>
-            <div class="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 id="open-now" class="m-0 type-title-2 text-ink">Open now</h2>
-              <p class="m-0 text-callout text-ink-secondary tabular-nums">
-                <span data-count>{plural(result.total, "opportunity", "opportunities")}</span>
-              </p>
-            </div>
-            {STATIC_BUILD ? (
-              <ClientListing items={result.items} empty={emptyState} showCategory={!("category" in landing.filter)} />
-            ) : (
-              <>
-                <CardGrid items={result.items} showCategory={!("category" in landing.filter)} />
-                <Pagination total={result.total} page={page} pageSize={PAGE_SIZE} />
-              </>
-            )}
+            <OpportunityList items={result.items} showKind={showKind} />
+            <Pagination total={result.total} page={page} pageSize={PAGE_SIZE} />
           </>
         )}
       </section>
 
-      {siblings.length > 0 && (
-        <nav aria-label="More to explore" class="site-container py-8">
-          <h2 class="m-0 mb-4 text-headline text-ink">More to explore</h2>
-          <ul class="m-0 flex list-none flex-wrap gap-3 p-0">
-            {siblings.map((l) => (
-              <li>
-                <a href={withBase(`/${l.slug}`)} class={buttonVariants({ variant: "secondary", size: "sm" })}>
-                  {l.title}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
+      <nav aria-labelledby="more" class="site-container pt-14">
+        <h2 id="more" class="m-0 mb-4 text-title-3 text-ink">More to explore</h2>
+        <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+          {siblings.map((l) => (
+            <li>
+              <a href={withBase(`/${l.slug}`)} class={buttonVariants({ variant: "secondary" })}>
+                {l.title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </Base>
   )
 }

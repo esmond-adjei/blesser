@@ -1,5 +1,6 @@
 ---
-import { buttonVariants, cn } from "@blesser/ui"
+import { buttonVariants } from "@blesser/ui"
+import { pagePill } from "../lib/listing"
 
 interface Props {
   total: number
@@ -18,12 +19,11 @@ const href = (n: number) => {
 }
 
 const shown = [...new Set([1, page - 1, page, page + 1, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b)
-const pill = (active: boolean) => cn(buttonVariants({ variant: active ? "brand" : "quiet", size: "md" }), "min-w-control-md tabular-nums")
 ---
 
 {
   pages > 1 && (
-    <nav aria-label="Pages" class="mt-10 flex flex-wrap items-center justify-center gap-1">
+    <nav aria-label="Pages" class="mt-8 flex flex-wrap items-center gap-1">
       {page > 1 && (
         <a href={href(page - 1)} rel="prev" class={buttonVariants({ variant: "secondary", size: "md" })}>
           Previous
@@ -32,7 +32,7 @@ const pill = (active: boolean) => cn(buttonVariants({ variant: active ? "brand" 
       {shown.map((n, i) => (
         <>
           {i > 0 && n - shown[i - 1]! > 1 && <span class="px-1 text-ink-tertiary" aria-hidden="true">…</span>}
-          <a href={href(n)} aria-current={n === page ? "page" : undefined} class={pill(n === page)}>
+          <a href={href(n)} aria-current={n === page ? "page" : undefined} class={pagePill(n === page)}>
             <span class="sr-only">Page </span>
             {n}
           </a>

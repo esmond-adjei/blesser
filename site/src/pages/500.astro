@@ -5,11 +5,11 @@ import { withBase } from "../lib/config"
 ---
 
 <Base title="Something went wrong" noindex>
-  <section class="site-container py-16">
+  <section class="site-container py-16 md:py-24">
     <LinkEmptyState
       error
+      heading="h1"
       title="This page didn't load"
-      description="Something went wrong on our side. Try again in a minute, or start from the opportunities list."
       actions={[
         { href: Astro.url.pathname, label: "Try again", primary: true },
         { href: withBase("/opportunities"), label: "Browse opportunities" },

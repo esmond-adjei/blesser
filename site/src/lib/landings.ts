@@ -6,6 +6,7 @@ import students from "@blesser/ui/illustrations/site-students-768.webp"
 export type Landing = {
   slug: string
   title: string
+  /** For search engines and link previews. */
   intro: string
   filter: { kind: string } | { category: string }
   illustration?: ImageMetadata

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@blesser/ui/fonts.css";
 @import "@blesser/ui/tokens.css" layer(base);
+@import "@blesser/ui/calm.css" layer(base);
 @import "@blesser/ui/theme.css";
 @import "@blesser/ui/motion.css";
 
@@ -15,6 +16,7 @@
 
   p {
     overflow-wrap: break-word;
+    text-wrap: pretty;
   }
 
   a {
@@ -62,11 +64,20 @@
 
 @utility site-container {
   width: 100%;
-  max-width: calc(1600px + 2 * var(--space-6));
+  max-width: calc(1200px + 2 * var(--space-6));
   margin-inline: auto;
   padding-inline: var(--space-4);
 
   @variant sm {
     padding-inline: var(--space-6);
+  }
+}
+
+/* The drawings carry the original bright palette; this brings them near the calmer one. */
+@utility illustration {
+  filter: saturate(0.8);
+
+  @variant dark {
+    filter: saturate(0.75) brightness(0.85);
   }
 }

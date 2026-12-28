@@ -4,22 +4,14 @@ import { withBase } from "../lib/config"
 
 interface Props {
   title?: string
-  description?: string
 }
-const {
-  title = "We couldn't find that page",
-  description = "The link may be old, or the page may have moved. Browse what's open now instead.",
-} = Astro.props
+const { title = "We couldn't find that page" } = Astro.props
 ---
 
-<section class="site-container py-16">
+<section class="site-container py-16 md:py-24">
   <LinkEmptyState
     heading="h1"
     title={title}
-    description={description}
-    actions={[
-      { href: withBase("/opportunities"), label: "Browse opportunities", primary: true },
-      { href: withBase("/"), label: "Go home" },
-    ]}
+    actions={[{ href: withBase("/opportunities"), label: "Browse opportunities", primary: true }]}
   />
 </section>

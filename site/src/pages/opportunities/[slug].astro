@@ -1,13 +1,14 @@
 ---
-import { Chip, Countdown, OpportunityArt, buttonVariants, cn, formatDay } from "@blesser/ui"
+import { buttonVariants, cn, formatDay } from "@blesser/ui"
 import Base from "../../layouts/Base.astro"
 import NotFound from "../../components/NotFound.astro"
 import ApiErrorSection from "../../components/ApiError.astro"
 import ShareBox from "../../components/ShareBox.astro"
-import { CalendarIcon, CheckCircleIcon, ExternalIcon, PlusIcon, ShieldIcon } from "../../components/icons"
+import DetailHeader from "../../components/DetailHeader.astro"
+import { CalendarIcon, ExternalIcon, GlobeIcon, ListIcon, PinIcon, PlusIcon, ShapesIcon } from "../../components/icons"
 import { ApiError, allOpportunities, api, movedSlug, settle, type PublicOpportunity } from "../../lib/api"
 import { STATIC_BUILD, registerUrl, siteUrl, withBase } from "../../lib/config"
-import { categoryLabel, checkedAgo, countdownFor, countryName, hostname, isClosed, isHttpUrl, kindLabel, sameDay } from "../../lib/format"
+import { categoryLabel, checkedAgo, countdownFor, countryName, isClosed, isHttpUrl, kindLabel, sameDay } from "../../lib/format"
 import { landingForKind } from "../../lib/landings"
 import { opportunityLd } from "../../lib/seo"
 
@@ -43,23 +44,31 @@ const closed = !!opp && isClosed(opp)
 const kindLanding = opp ? landingForKind(opp.kind) : undefined
 const kit = opp && !closed && shareKit && !(shareKit instanceof ApiError) ? shareKit : null
 const applyUrl = opp && isHttpUrl(opp.link) ? opp.link : opp && isHttpUrl(opp.source_url) ? opp.source_url : null
-const sourceHost = opp ? hostname(opp.source_url || opp.link) : ""
 const checked = opp ? checkedAgo(opp.verified_at) : null
 const description = opp
   ? [opp.organization, opp.summary].filter(Boolean).join(": ").slice(0, 300) || `${kindLabel(opp.kind)} on Blesser`
   : undefined
-const deadlineText = opp
-  ? opp.rolling
+const deadlineText = !opp
+  ? ""
+  : opp.rolling && !closed
     ? "Rolling, apply any time"
     : opp.deadline_date
-      ? formatDay(opp.deadline_date)
-      : opp.deadline || "No deadline listed"
-  : ""
-// The header already names the location; list countries only when they add to it.
+      ? `${closed ? "Closed" : "Closes"} ${formatDay(opp.deadline_date)}`
+      : closed
+        ? "Closed"
+        : opp.deadline || "No deadline listed"
+// List countries only when they add to the location.
 const countries = opp ? opp.countries.map(countryName).filter(Boolean) : []
 const showCountries = countries.length > 0 && countries.join(", ") !== opp?.location.trim()
+const sections = opp
+  ? [
+      { title: "Who can apply", text: opp.eligibility },
+      { title: "What to prepare", list: [...new Set(opp.requirements)] },
+      { title: "About", text: opp.summary },
+    ].filter((s) => s.text || s.list?.length)
+  : []
 const sourceWording =
-  opp?.deadline && opp.deadline_date && opp.deadline !== deadlineText && !sameDay(opp.deadline, opp.deadline_date) ? opp.deadline : ""
+  opp?.deadline && opp.deadline_date && !sameDay(opp.deadline, opp.deadline_date) ? opp.deadline : ""
 ---
 
 <Base
@@ -71,185 +80,93 @@ const sourceWording =
   noindex={!opp || closed}
   jsonLd={opp ? opportunityLd(opp, `${siteUrl()}/opportunities/${encodeURIComponent(opp.slug)}`) : undefined}
 >
-  {missing && <NotFound title="We couldn't find that opportunity" description="It may have been removed, or the link may be mistyped. Browse what's open now instead." />}
-  {!missing && !opp && <ApiErrorSection title="We can't load this opportunity right now" />}
+  {missing && <NotFound title="We couldn't find that opportunity" />}
+  {!missing && !opp && <ApiErrorSection heading="h1" title="We can't load this opportunity right now" />}
   {
     opp && (
-      <article class="site-container pt-6 pb-10 sm:pt-8">
-        <div class="mx-auto max-w-[1200px]">
-          {closed && (
-            <div role="status" class="mb-8 rounded-lg bg-surface-sunk p-5">
-              <p class="m-0 text-headline text-ink">This opportunity has closed</p>
-              <p class="m-0 mt-1 text-ink-secondary">
-                Its deadline has passed. Keep going, more are coming:{" "}
-                <a href={withBase(kindLanding ? `/${kindLanding.slug}` : "/opportunities")} class="text-link underline">
-                  see what's open now
-                </a>
-                .
-              </p>
-            </div>
-          )}
+      <article class="wrap-anywhere">
+        <DetailHeader title={opp.title} organization={opp.organization} deadline={deadlineText} countdown={countdownFor(opp)}>
+          {sourceWording && <p class="m-0 mt-1 text-callout text-ink-secondary">As the source puts it: {sourceWording}</p>}
+        </DetailHeader>
 
-          <div class="relative overflow-hidden rounded-xl bg-sun-soft px-5 py-8 sm:px-10 sm:py-10">
-            <div class="relative flex items-center justify-between gap-10">
-              <div class="min-w-0">
-                <nav aria-label="Breadcrumb" class="mb-6 text-callout text-ink-secondary">
-                  <ol class="m-0 flex list-none flex-wrap items-center gap-1.5 p-0">
-                    <li><a href={withBase("/opportunities")} class="text-ink-secondary hover:text-ink">Opportunities</a></li>
-                    {kindLanding && (
-                      <li class="before:mr-1.5 before:content-['/']">
-                        <a href={withBase(`/${kindLanding.slug}`)} class="text-ink-secondary hover:text-ink">{kindLanding.title}</a>
-                      </li>
-                    )}
-                  </ol>
-                </nav>
-
-                <header class="max-w-[760px]">
-                  <h1 class="m-0 type-title-2 break-words text-ink sm:type-title-1">{opp.title}</h1>
-                  {opp.organization && <p class="m-0 mt-2 font-semibold break-words text-ink-secondary">{opp.organization}</p>}
-                  <div class="mt-4 flex flex-wrap gap-2">
-                    <Chip tone="forest">{kindLabel(opp.kind)}</Chip>
-                    <Chip>{categoryLabel(opp.category)}</Chip>
-                    {opp.location && <Chip>{opp.location}</Chip>}
-                  </div>
-                </header>
-              </div>
-              <OpportunityArt seed={opp.slug} category={opp.category} kind={opp.kind} shape="square" className="hidden size-40 shrink-0 rounded-lg md:block lg:size-48" />
-            </div>
-          </div>
-
-          <div class="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-            <div class="flex min-w-0 flex-col gap-8">
-              {opp.summary && (
-                <section aria-labelledby="about">
-                  <h2 id="about" class="m-0 type-title-2 text-ink">About</h2>
-                  <p class="m-0 mt-3 max-w-reading leading-7 whitespace-pre-line text-ink">{opp.summary}</p>
-                </section>
-              )}
-              {opp.benefits && (
-                <section aria-labelledby="benefits">
-                  <h2 id="benefits" class="m-0 type-title-2 text-ink">What you get</h2>
-                  <p class="m-0 mt-3 max-w-reading leading-7 whitespace-pre-line text-ink">{opp.benefits}</p>
-                </section>
-              )}
-              {opp.eligibility && (
-                <section aria-labelledby="eligibility">
-                  <h2 id="eligibility" class="m-0 type-title-2 text-ink">Who can apply</h2>
-                  <p class="m-0 mt-3 max-w-reading leading-7 whitespace-pre-line text-ink">{opp.eligibility}</p>
-                </section>
-              )}
-              {opp.requirements.length > 0 && (
-                <section aria-labelledby="requirements">
-                  <h2 id="requirements" class="m-0 type-title-2 text-ink">What you'll need</h2>
-                  <ul class="m-0 mt-3 flex max-w-reading list-none flex-col gap-2.5 p-0">
-                    {opp.requirements.map((r) => (
-                      <li class="flex gap-3 leading-7">
-                        <span class="mt-1 text-link [&_svg]:size-5">
-                          <CheckCircleIcon />
-                        </span>
-                        <span class="text-ink">{r}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              {showCountries && (
-                <section aria-labelledby="countries">
-                  <h2 id="countries" class="m-0 type-title-2 text-ink">Where</h2>
-                  <p class="m-0 mt-3 max-w-reading leading-7 text-ink">{countries.join(", ")}</p>
-                </section>
-              )}
-              {related.length > 0 && (
-                <section aria-labelledby="related">
-                  <h2 id="related" class="m-0 type-title-2 text-ink">In collections</h2>
-                  <ul class="m-0 mt-3 flex list-none flex-col gap-2 p-0">
-                    {related.map((c) => (
-                      <li>
-                        <a href={withBase(`/collections/${c.slug}`)} class="font-semibold text-link underline decoration-1 underline-offset-4 hover:decoration-2">
-                          {c.title}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </div>
-
-            <aside aria-label="Deadline and actions" class="order-first flex flex-col gap-4 lg:order-none lg:sticky lg:top-6">
-              <div class="rounded-lg border border-separator bg-surface p-5 shadow-elevation-1">
-                <h2 class="m-0 text-headline text-ink-secondary">Deadline</h2>
-                {!(closed && opp.deadline_date) && (
-                  <div class="mt-3 flex">
-                    <Countdown {...countdownFor(opp)} className="text-callout whitespace-normal" />
-                  </div>
-                )}
+        <div class="border-b border-separator">
+          <div class="site-container flex flex-wrap items-center gap-2 py-3">
+            {closed ? (
+              <a href={withBase(kindLanding ? `/${kindLanding.slug}` : "/opportunities")} class={cn(buttonVariants({ variant: "primary" }), "max-sm:flex-1")}>
+                See what's open
+              </a>
+            ) : (
+              <a href={registerUrl(opp.slug)} class={cn(buttonVariants({ variant: "primary" }), "max-sm:flex-1")}>
+                <PlusIcon />
+                Track
+              </a>
+            )}
+            {applyUrl && (
+              <a href={applyUrl} rel="noopener noreferrer external" target="_blank" class={cn(buttonVariants({ variant: "secondary" }), "max-sm:flex-1")}>
+                Official page
+                <ExternalIcon />
+                <span class="sr-only">(opens in a new tab)</span>
+              </a>
+            )}
+            {!closed && (
+              <div class="ml-auto flex items-center gap-1 sm:-mr-2.5">
                 {opp.deadline_date && !opp.rolling && (
-                  <p class="m-0 mt-3 text-ink">
-                    <time datetime={opp.deadline_date}>{closed ? "Closed" : "Closes"} {deadlineText}</time>
-                  </p>
+                  <a
+                    href={withBase(`/api/public/opportunities/${encodeURIComponent(opp.slug)}/calendar.ics`)}
+                    class={cn(buttonVariants({ variant: "quiet", iconOnly: true }))}
+                    download={`${opp.slug}.ics`}
+                    aria-label="Add to calendar"
+                    title="Add to calendar"
+                  >
+                    <CalendarIcon />
+                  </a>
                 )}
-                {sourceWording && <p class="m-0 mt-1 text-footnote text-ink-tertiary">As the source puts it: {sourceWording}</p>}
-
-                <div class="mt-5 flex flex-col gap-2">
-                  {!closed && (
-                    <a href={registerUrl(opp.slug)} class={buttonVariants({ variant: "primary", size: "lg" })}>
-                      <PlusIcon />
-                      Track this opportunity
-                    </a>
-                  )}
-                  {applyUrl && (
-                    <a
-                      href={applyUrl}
-                      rel="noopener noreferrer external"
-                      target="_blank"
-                      class={buttonVariants({ variant: closed ? "brand" : "secondary", size: "lg" })}
-                    >
-                      Open the official page
-                      <ExternalIcon />
-                      <span class="sr-only">(opens in a new tab)</span>
-                    </a>
-                  )}
-                  {!closed && opp.deadline_date && (
-                    <a
-                      href={withBase(`/api/public/opportunities/${encodeURIComponent(opp.slug)}/calendar.ics`)}
-                      class={cn(buttonVariants({ variant: "quiet", size: "md" }))}
-                      download={`${opp.slug}.ics`}
-                    >
-                      <CalendarIcon />
-                      Add to calendar
-                    </a>
-                  )}
-                </div>
-                {kit && (
-                  <div class="mt-2">
-                    <ShareBox kit={kit} title={opp.title} slug={opp.slug} />
-                  </div>
-                )}
-                {!closed && (
-                  <p class="m-0 mt-4 text-footnote text-ink-tertiary">
-                    Tracking needs a free account. We'll bring you back here once it's set up.
-                  </p>
-                )}
+                {kit && <ShareBox kit={kit} title={opp.title} slug={opp.slug} />}
               </div>
-
-              <div class="flex gap-3 rounded-lg bg-forest-soft p-5 text-callout">
-                <span class="mt-0.5 shrink-0 text-link [&_svg]:size-5">
-                  <ShieldIcon />
-                </span>
-                <div class="text-ink">
-                  {sourceHost && (
-                    <p class="m-0">
-                      Source: <span class="font-semibold">{sourceHost}</span>
-                    </p>
-                  )}
-                  <p class={cn("m-0", sourceHost && "mt-1")}>
-                    {checked ? `${checked} from the official page.` : "Not yet re-checked by our team."} Always confirm the details on the
-                    official page before you apply.
-                  </p>
-                </div>
-              </div>
-            </aside>
+            )}
           </div>
+        </div>
+
+        <div class="site-container grid gap-8 pt-8 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-16 lg:pt-10">
+          <div class="flex max-w-reading min-w-0 flex-col gap-8">
+            {opp.benefits && (
+              <section>
+                <h2 class="m-0 text-title-3 text-ink">What you get</h2>
+                <p class="m-0 mt-2 text-[20px] leading-[30px] font-medium whitespace-pre-line text-ink">{opp.benefits}</p>
+              </section>
+            )}
+            {sections.map((s) => (
+              <section>
+                <h2 class="m-0 text-title-3 text-ink">{s.title}</h2>
+                {s.text && <p class="m-0 mt-2 whitespace-pre-line text-ink-secondary">{s.text}</p>}
+                {s.list && (
+                  <ul class="m-0 mt-2 list-disc space-y-1.5 pl-5 text-ink-secondary marker:text-link">
+                    {s.list.map((r) => <li>{r}</li>)}
+                  </ul>
+                )}
+              </section>
+            ))}
+            <p class="m-0 text-callout text-ink-secondary">
+              {checked ? `${checked}.` : "Not checked again yet."} Always confirm the details on the official page before you apply.
+            </p>
+          </div>
+
+          <aside aria-label="Details" class="flex flex-col gap-3 text-callout text-ink max-lg:order-first sm:max-lg:flex-row sm:max-lg:flex-wrap sm:max-lg:gap-x-6 lg:pt-1 [&_p]:m-0 [&_p]:flex [&_p]:gap-2 [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-ink-secondary">
+            <p>
+              <ShapesIcon />
+              <span>
+                {kindLanding ? <a href={withBase(`/${kindLanding.slug}`)} class="text-link hover:underline">{kindLabel(opp.kind)}</a> : kindLabel(opp.kind)} for {categoryLabel(opp.category).toLowerCase()}
+              </span>
+            </p>
+            {opp.location && <p><PinIcon /><span class="min-w-0">{opp.location}</span></p>}
+            {showCountries && <p><GlobeIcon /><span class="min-w-0">{countries.join(", ")}</span></p>}
+            {related.map((c) => (
+              <p>
+                <ListIcon />
+                <a href={withBase(`/collections/${c.slug}`)} class="-my-2.5 min-w-0 py-2.5 text-link hover:underline">{c.title}</a>
+              </p>
+            ))}
+          </aside>
         </div>
       </article>
     )

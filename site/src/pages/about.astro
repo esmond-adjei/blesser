@@ -1,67 +1,48 @@
 ---
 import { buttonVariants } from "@blesser/ui"
-import path from "@blesser/ui/illustrations/site-path.webp"
-import path768 from "@blesser/ui/illustrations/site-path-768.webp"
+import woman from "@blesser/ui/illustrations/site-hero.webp"
+import woman768 from "@blesser/ui/illustrations/site-hero-768.webp"
 import Base from "../layouts/Base.astro"
 import Illustration from "../components/Illustration.astro"
-import { registerUrl, withBase } from "../lib/config"
+import PageHeader from "../components/PageHeader.astro"
+import { withBase } from "../lib/config"
 
 const points = [
   {
-    title: "Found for you",
-    body: "A discovery agent searches funders' and universities' pages on a regular schedule, and people in the community share what they hear about.",
+    title: "Checked by people.",
+    body: "Our editors check each listing against its official page before it appears here. Details can still change, so read that page yourself before you apply.",
   },
   {
-    title: "Checked by people",
-    body: "Our editors check each listing against its official page before it appears here, and we keep checking the page while the listing is open.",
+    title: "Plain and specific.",
+    body: "You'll see real amounts in the funder's own currency, the days you have left, and what you need to prepare.",
   },
   {
-    title: "Plain and specific",
-    body: "Real amounts in the currency the funder states, deadlines as days to go, and what you'll need to prepare.",
+    title: "With you to the end.",
+    body: "Track the ones you like with a free account, and Blesser helps you see each application through to a yes.",
   },
 ]
 ---
 
 <Base title="About" description="Blesser makes grants, fellowships, scholarships and accelerators visible to startups, researchers and students in Ghana.">
-  <section class="site-container pt-10 pb-12">
-    <div class="grid items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
-      <div>
-        <h1 class="m-0 type-title-1 text-ink md:type-hero">Opportunities, made visible</h1>
-        <p class="m-0 mt-5 max-w-[52ch] text-lg leading-7 text-ink-secondary">
-          Good opportunities for people in Ghana are scattered across websites, newsletters and group chats, and too
-          many are found after they close. Blesser puts them in one place, with the deadline up front, and helps you see
-          each application through to a yes.
-        </p>
-      </div>
-      <Illustration full={path} small={path768} eager />
-    </div>
-  </section>
+  <PageHeader title="Opportunities, made visible.">
+    <p class="m-0 mt-5 max-w-[60ch] text-lg leading-7 text-ink-secondary">
+      Ever found the right grant the week after it closed? Good opportunities for people in Ghana are scattered across websites, newsletters
+      and group chats. Blesser puts them in one place, with the deadline up front.
+    </p>
+  </PageHeader>
 
-  <section aria-labelledby="how-we-work" class="site-container py-12">
-    <h2 id="how-we-work" class="m-0 mb-6 type-title-2 text-ink">How we work</h2>
-    <ul class="m-0 grid list-none gap-8 p-0 md:grid-cols-3">
+  <div class="site-container grid items-start gap-10 pt-10 md:grid-cols-2 md:pt-16 lg:gap-16">
+    <Illustration full={woman} small={woman768} sizes="(min-width: 768px) 560px, 100vw" eager class="rounded-lg" />
+    <div class="flex flex-col gap-8">
       {
         points.map((p) => (
-          <li class="border-t-2 border-forest pt-4">
-            <h3 class="m-0 text-title-3 text-ink">{p.title}</h3>
-            <p class="m-0 mt-2 text-ink-secondary">{p.body}</p>
-          </li>
+          <section>
+            <h2 class="m-0 type-title-2 text-ink">{p.title}</h2>
+            <p class="m-0 mt-2 max-w-[56ch] text-ink-secondary">{p.body}</p>
+          </section>
         ))
       }
-    </ul>
-    <p class="m-0 mt-8 max-w-reading text-ink-secondary">
-      Listings can still change after we check them. Always confirm the details on the official page before you apply.
-    </p>
-  </section>
-
-  <section aria-labelledby="start" class="site-container py-12">
-    <div class="rounded-xl bg-forest p-6 text-on-forest sm:p-10">
-      <h2 id="start" class="m-0 type-title-2">Start with what's open now</h2>
-      <p class="m-0 mt-2 max-w-[52ch] text-on-forest/85">Browse for free. Create an account when you want to track deadlines and plan applications.</p>
-      <div class="mt-6 flex flex-wrap items-center gap-3">
-        <a href={withBase("/opportunities")} class={buttonVariants({ variant: "primary", size: "lg" })}>Browse opportunities</a>
-        <a href={registerUrl()} class="px-2 font-semibold text-on-forest underline">Create account</a>
-      </div>
+      <a href={withBase("/opportunities")} class={buttonVariants({ variant: "primary", size: "lg", className: "self-start" })}>Browse opportunities</a>
     </div>
-  </section>
+  </div>
 </Base>

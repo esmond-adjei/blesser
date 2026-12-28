@@ -1,5 +1,6 @@
 ---
 import Base from "../layouts/Base.astro"
+import PageHeader from "./PageHeader.astro"
 
 interface Props {
   title: string
@@ -11,10 +12,11 @@ const TERMS_VERSION = "2026-11-07"
 ---
 
 <Base title={title} description={description}>
-  <div class="site-container py-10">
-    <h1 class="m-0 type-title-1 text-ink">{title}</h1>
-    <p class="m-0 mt-2 text-footnote text-ink-tertiary">Version {TERMS_VERSION}</p>
-    <div class="rich-text mt-8 text-ink">
+  <PageHeader title={title}>
+    <p class="m-0 mt-3 text-callout text-ink-secondary">Version {TERMS_VERSION}</p>
+  </PageHeader>
+  <div class="site-container pt-10">
+    <div class="rich-text text-ink">
       <slot />
     </div>
   </div>
