@@ -25,6 +25,8 @@ export default defineConfig({
     __APP_ORIGINS__: JSON.stringify(env.appOrigins),
     __TEST_BUILD__: JSON.stringify(env.testHosts.length > 0),
   },
+  // Vitest compiles with esbuild, which finds no tsconfig beside the shared components.
+  ...(process.env.VITEST ? { esbuild: { jsx: "automatic" as const } } : {}),
   build: {
     outDir,
     emptyOutDir: true,

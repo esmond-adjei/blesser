@@ -68,8 +68,8 @@ describe("plain-words sources", () => {
   it("covers rules from the matcher", () => {
     expect(say({ rule: "inferred:nationality", value: "Ghana", confidence: "medium" })).toBe("From your nationality")
     expect(say({ rule: "correction" })).toBe("Your earlier correction")
-    expect(say({ rule: "model:choice", source: "drafted" })).toBe("Chosen by Blesser, review")
-    expect(say({ rule: "model:draft", source: "drafted" })).toBe("Drafted by Blesser, review")
+    expect(say({ rule: "model:choice", source: "drafted" })).toBe("Chosen by Blesser")
+    expect(say({ rule: "model:draft", source: "drafted" })).toBe("Drafted by Blesser")
     expect(say({ rule: "inferred:address_parts" })).toBe("From your address")
     expect(say({ rule: "qualifier:current_employer" })).toBe("From your current employer")
     expect(say({ rule: "option:normalized", source: "profile", note: "From profile: country of residence" })).toBe("From your country of residence")
@@ -79,7 +79,7 @@ describe("plain-words sources", () => {
   })
   it("falls back to the source when there is no rule", () => {
     expect(say({ source: "profile", note: "From profile: given_name" })).toBe("From your given name")
-    expect(say({ source: "drafted" })).toBe("Drafted by Blesser, review")
+    expect(say({ source: "drafted" })).toBe("Drafted by Blesser")
     expect(say({ source: "answer" })).toBe("From your saved answers")
     expect(say({ source: "document", note: "Default cv" })).toBe("Your default CV")
     expect(say({ source: "project", rule: "qualifier:name" })).toBe("From your project: name")

@@ -1,11 +1,14 @@
 @import "tailwindcss";
 @import "@blesser/ui/fonts.css";
 @import "@blesser/ui/tokens.css" layer(base);
+@import "@blesser/ui/calm.css" layer(base);
 @import "@blesser/ui/theme.css";
 @import "@blesser/ui/motion.css";
 
 @source "./";
-@source "../../webapp/src/components/ui/menu.tsx";
+@source "../../webapp/src/components/ui";
+@source "../../webapp/src/components/calendar/MonthGrid.tsx";
+@source "../../webapp/src/components/auth/ClimbScene.tsx";
 
 @layer base {
   * {
@@ -14,4 +17,10 @@
   body {
     @apply bg-canvas text-ink antialiased;
   }
+}
+
+/* Unlayered, to beat the body font and size Chrome gives extension pages. */
+body {
+  font-family: inherit;
+  font-size: inherit;
 }

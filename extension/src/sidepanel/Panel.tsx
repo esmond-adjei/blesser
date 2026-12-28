@@ -1,45 +1,19 @@
 import * as React from "react"
-import { ArrowUpRight, Check, Flag, Footprints, LogOut, Settings as SettingsIcon, Sparkles, WandSparkles } from "lucide-react"
-import { Button, Logo, Select, Wordmark, cn } from "@blesser/ui"
+import { ArrowUpRight, Check, Flag, LogOut, Settings as SettingsIcon } from "lucide-react"
+import { Button, Logo, Wordmark } from "@blesser/ui"
+import { ClimbScene } from "../../../webapp/src/components/auth/ClimbScene"
 import { ActionContextMenu, ActionMenuButton, type MenuAction } from "../../../webapp/src/components/ui/menu"
+import { Select } from "../../../webapp/src/components/ui/select"
+import { TooltipProvider } from "../../../webapp/src/components/ui/tooltip"
 import type { Prefs, Review, Status } from "../shared/types"
 import { FILL_REQUEST, send } from "../shared/ui"
-import { FormProgressCard } from "./FormProgress"
+import { FormProgressRow } from "./FormProgress"
 import { Opportunity } from "./Opportunity"
 import { ReportDialog } from "./ReportDialog"
 import { ReviewList } from "./ReviewList"
+import { Switch } from "./Switch"
 import { useFormProgress } from "./useFormProgress"
 import { usePanelTab } from "./usePanelTab"
-
-function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative h-5 w-9 shrink-0 after:absolute after:-inset-1 cursor-pointer rounded-full transition-colors duration-160 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50",
-        checked ? "bg-forest" : "bg-control-border",
-      )}
-    >
-      <span className={cn("absolute top-0.5 size-4 rounded-full bg-surface shadow-elevation-1 transition-[left] duration-160", checked ? "left-[18px]" : "left-0.5")} />
-    </button>
-  )
-}
-
-function Moved({ moved }: { moved: NonNullable<Review["moved"]> }) {
-  return (
-    <div className="flex items-start gap-2 rounded-md bg-info-soft px-3 py-2" role="status">
-      <Footprints className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
-      <p className="text-footnote text-ink">
-        {moved === "navigated" ? "You're on a new page or step." : "New fields appeared on this page."} Fill this step when you're ready. The list shows fields from the previous fill.
-      </p>
-    </div>
-  )
-}
 
 // The header logo plays its Sunrise the first time the panel ever opens, then stays still.
 const SUNRISE_PLAYED = "blesser.sunrise-played"
@@ -148,8 +122,8 @@ export function Panel() {
   const moved = review?.moved ?? null
   const currentReview = moved === "navigated" ? null : review
   const projectChosen = !!me?.projects.some((p) => p.id === status?.prefs.fillAs)
-  const filledCount = review?.rows.filter((row) => row.filled).length ?? 0
-  const fillLabel = moved ? "Fill this step" : filledCount ? `Fill ${filledCount} ${filledCount === 1 ? "field" : "fields"}` : "Fill this page"
+  const drafted = !!review?.rows.some((row) => row.status === "drafted")
+  const fillLabel = moved ? "Fill this step" : review?.rows.some((row) => row.filled) ? "Fill again" : "Fill this page"
   const accountActions: MenuAction[] = [
     { label: "Extension options", icon: <SettingsIcon />, onSelect: () => void chrome.runtime.openOptionsPage() },
   ]
@@ -169,134 +143,96 @@ export function Panel() {
     )
   }
 
+  const retry = (text: string) => (
+    <section className="space-y-3 p-4">
+      <p role="alert" className="text-callout text-ink">{text}</p>
+      <Button onClick={() => void load()}>Try again</Button>
+    </section>
+  )
+
   return (
-    <div className="min-h-dvh">
-      <ActionContextMenu actions={accountActions}>
-        <header className="sticky top-0 z-20 border-b border-separator bg-canvas">
-          <div className="mx-auto flex max-w-reading items-center justify-between gap-3 px-4 py-3">
+    <TooltipProvider>
+      <div className="mx-auto flex min-h-dvh max-w-reading flex-col">
+        <ActionContextMenu actions={accountActions}>
+          <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-separator bg-canvas px-4 py-2.5">
             <div className="flex shrink-0 items-center gap-1.5">
               <Logo className="size-[22px]" title="" motion={sunrise ? "sunrise" : undefined} />
               <Wordmark className="text-[22px]" motion={sunrise ? "sunrise" : undefined} />
             </div>
-            <div className="flex min-w-0 items-center gap-1.5">
-              {me ? <p className="truncate text-right text-footnote text-ink-secondary" title={me.user.display_name || me.user.email}>{me.user.display_name || me.user.email}</p> : null}
-              <ActionMenuButton actions={accountActions} label={me ? "Account actions" : "Extension actions"} />
-            </div>
-          </div>
-        </header>
-      </ActionContextMenu>
+            <ActionMenuButton actions={accountActions} label={me ? "Account actions" : "Extension actions"} />
+          </header>
+        </ActionContextMenu>
 
-      <main className="mx-auto max-w-reading space-y-3 p-4">
-        {!status && failure ? (
-          <section className="space-y-3">
-            <p role="alert" className="text-callout text-ink">{failure.text}</p>
-            <Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>
-          </section>
-        ) : !status ? (
-          <div className="space-y-2" aria-busy="true">
-            <div className="h-10 animate-pulse rounded-md bg-surface-sunk" />
-            <div className="h-10 animate-pulse rounded-md bg-surface-sunk" />
+        {!status && failure ? retry(failure.text) : !status ? (
+          <div className="space-y-3 p-4" aria-busy="true">
+            <div className="h-13 animate-pulse rounded-md bg-neutral-soft" />
+            <div className="h-13 animate-pulse rounded-md bg-neutral-soft" />
           </div>
         ) : !status.connected ? (
-          <section className="space-y-3 pt-2">
-            <h1 className="type-title-3 text-ink">Fill forms from your Apply kit</h1>
-            <p className="text-callout text-ink-secondary">
-              Connect this browser to Blesser. You'll confirm in the Blesser app; your password never enters the extension.
-            </p>
-            <Button variant="brand" className="w-full" onClick={() => void send({ type: "connect" })}>
-              Connect to Blesser
-            </Button>
-          </section>
-        ) : !me ? (
-          <section className="space-y-3">
-            <p role="alert" className="text-callout text-ink">{status.error ?? "Blesser didn't answer."}</p>
-            <Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>
-          </section>
-        ) : (
+          <main className="flex flex-1 flex-col overflow-hidden">
+            <section className="space-y-5 px-4 pt-10">
+              <h1 className="type-title-1 text-ink">Fill forms from your Apply kit</h1>
+              <Button variant="primary" size="lg" className="w-full" onClick={() => void send({ type: "connect" })}>Connect to Blesser</Button>
+            </section>
+            <ClimbScene className="mt-auto w-[118%] pt-12" />
+          </main>
+        ) : !me ? retry(status.error ?? "Blesser didn't answer.") : (
           <>
-            <Opportunity key={tabId ?? "none"} tabId={tabId} pageTitle={pageTitle} review={currentReview} onNotice={setNotice} />
-
-            {progress && tabId ? <FormProgressCard tabId={tabId} progress={progress} onSaved={(name) => setNotice(`Saved ${name}`)} /> : null}
-
-            <section aria-labelledby="fill-title" aria-busy={busy} className="bl-enter space-y-4 rounded-lg border border-separator bg-surface p-3.5 [--i:2]">
-              <h2 id="fill-title" className="type-title-3 text-ink">Fill this form</h2>
-              <div className="divide-y divide-separator rounded-md bg-surface-sunk">
-                <label className="flex items-center gap-3 px-3 py-2">
-                  <span className="shrink-0 text-footnote font-medium text-ink-secondary">Fill as</span>
-                  <Select
-                    value={projectChosen ? status.prefs.fillAs : "me"}
-                    onChange={(e) => setPrefs({ ...status.prefs, fillAs: e.target.value })}
-                    className="h-control-sm min-w-0 flex-1 px-2.5 pr-9 text-footnote"
-                  >
-                    <option value="me">Me</option>
-                    {me.projects.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </Select>
-                </label>
-                <div className="flex items-center justify-between gap-3 px-3 py-2">
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-1.5 text-footnote font-medium text-ink">
-                      <Sparkles className="size-3.5 shrink-0 text-caution" aria-hidden="true" /> Draft answers I haven't saved
-                    </p>
-                    <p className="text-caption text-ink-tertiary">
-                      {me.drafting.enabled ? `${me.drafting.remaining_today} left today. You review every draft.` : "Drafting is off on this Blesser."}
-                    </p>
-                  </div>
-                  <Switch
-                    label="Draft answers I haven't saved"
-                    disabled={!me.drafting.enabled}
-                    checked={status.prefs.allowDrafting && me.drafting.enabled}
-                    onChange={(allowDrafting) => setPrefs({ ...status.prefs, allowDrafting })}
-                  />
-                </div>
-              </div>
-              {projectChosen ? <p className="text-caption text-ink-tertiary">Personal questions still use your profile.</p> : null}
-              {moved ? <Moved moved={moved} /> : null}
-              {review && tabId && (
-                <>
-                  {review.rows.some((row) => row.status === "drafted") ? (
-                    <p className="text-caption text-ink-tertiary">Drafted answers have a dashed outline on the page. Read them before you submit.</p>
-                  ) : null}
-                  <ReviewList key={review.at} review={review} tabId={tabId} stale={!!moved} />
-                </>
-              )}
-              <Button variant="primary" icon={<WandSparkles aria-hidden="true" />} className="w-full" disabled={busy || !tabId} onClick={() => void fill()} title={!moved && filledCount ? "Based on the last fill" : undefined}>
-                {busy ? "Filling…" : fillLabel}
-              </Button>
-              {error ? <p role="alert" className="rounded-md bg-critical-soft px-3 py-2 text-footnote text-critical">{error}</p> : null}
-              {error?.startsWith("Chrome hasn't let Blesser") ? (
-                <div className="space-y-1.5 rounded-md bg-surface-sunk px-3 py-2.5">
-                  <p className="text-footnote text-ink-secondary">
-                    You can let Blesser read form pages on any site. It still only fills when you ask. You can turn this off in Chrome's extension settings.
-                  </p>
-                  <Button variant="secondary" className="w-full" onClick={() => void allowEverywhere()}>
-                    Allow on all sites
-                  </Button>
+            <main className="flex-1 divide-y divide-separator">
+              <Opportunity key={tabId ?? "none"} tabId={tabId} pageTitle={pageTitle} review={currentReview} onNotice={setNotice} />
+              {progress && tabId ? <FormProgressRow tabId={tabId} progress={progress} onSaved={(name) => setNotice(`Saved ${name}`)} /> : null}
+              {me.drafting.enabled ? (
+                <div className="flex min-h-13 items-center gap-3 px-4 py-2">
+                  <span aria-hidden="true" className="min-w-0 flex-1 text-callout text-ink">Draft missing answers</span>
+                  {status.prefs.allowDrafting ? <span className="text-footnote text-ink-secondary tabular-nums">{me.drafting.remaining_today} left today</span> : null}
+                  <Switch label="Draft missing answers" checked={status.prefs.allowDrafting} onChange={(allowDrafting) => setPrefs({ ...status.prefs, allowDrafting })} />
                 </div>
               ) : null}
-            </section>
-            <p className="px-2 text-center text-footnote text-ink-tertiary">Review every field before you send.</p>
+              {moved ? (
+                <p role="status" className="bg-highlight px-4 py-3 text-callout text-ink">{moved === "navigated" ? "You're on a new page or step." : "New fields appeared on this page."}</p>
+              ) : null}
+              {review && tabId ? <ReviewList key={review.at} review={review} tabId={tabId} stale={!!moved} /> : null}
+            </main>
+            <footer className="sticky bottom-0 z-20 space-y-2.5 border-t border-separator bg-canvas px-4 py-3" aria-busy={busy}>
+              {notice ? <p role="status" className="flex items-start gap-1.5 text-footnote text-positive"><Check className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span className="min-w-0 wrap-anywhere">{notice}</span></p> : null}
+              {error ? <p role="alert" className="text-footnote text-critical">{error}</p> : null}
+              {error?.startsWith("Chrome hasn't let Blesser") ? (
+                <div className="space-y-2">
+                  <p className="text-footnote text-ink-secondary">Blesser reads a page only when you press Fill.</p>
+                  <Button className="w-full" onClick={() => void allowEverywhere()}>Allow on all sites</Button>
+                </div>
+              ) : null}
+              {review && !moved && !error && !notice ? (
+                <p className="text-center text-footnote text-ink-secondary">{drafted ? "Read the drafted answers before you send." : "Check every field before you send."}</p>
+              ) : null}
+              <div className="flex items-center gap-2">
+                {me.projects.length ? (
+                  <Select
+                    aria-label="Fill as"
+                    value={projectChosen ? status.prefs.fillAs : "me"}
+                    onChange={(fillAs) => setPrefs({ ...status.prefs, fillAs })}
+                    options={[{ value: "me", label: "As me" }, ...me.projects.map((p) => ({ value: p.id, label: `As ${p.name}` }))]}
+                    className="min-w-0 flex-1 rounded-full"
+                  />
+                ) : null}
+                <Button variant="primary" className="min-w-0 flex-[1.4]" disabled={busy || !tabId} onClick={() => void fill()}>{busy ? "Filling…" : fillLabel}</Button>
+              </div>
+            </footer>
           </>
         )}
-        {notice ? (
-          <p role="status" className="flex items-center gap-1.5 text-footnote text-positive">
-            <Check className="size-3.5" aria-hidden="true" /> {notice}
-          </p>
-        ) : null}
-      </main>
 
-      {tabId ? (
-        <ReportDialog
-          tabId={tabId}
-          open={reporting}
-          onClose={() => setReporting(false)}
-          onSent={() => {
-            setReporting(false)
-            setNotice("Thanks. Your report was sent.")
-          }}
-        />
-      ) : null}
-    </div>
+        {tabId ? (
+          <ReportDialog
+            tabId={tabId}
+            open={reporting}
+            onClose={() => setReporting(false)}
+            onSent={() => {
+              setReporting(false)
+              setNotice("Thanks. Your report was sent.")
+            }}
+          />
+        ) : null}
+      </div>
+    </TooltipProvider>
   )
 }

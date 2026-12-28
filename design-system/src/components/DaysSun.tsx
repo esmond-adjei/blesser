@@ -35,7 +35,7 @@ export function DaysSun({ daysLeft, date, rolling, label, size = "sm", className
   return (
     <span title={date && !rolling ? `Closes ${formatDay(date)}` : undefined} className={cn("grid shrink-0 place-content-center rounded-full text-center font-semibold", s.disc, tone, className)}>
       <span className="sr-only">{spoken}</span>
-      {number ? <span aria-hidden="true" className={cn("font-display font-bold tracking-[-0.02em] tabular-nums", s.number)}>{number}</span> : null}
+      {number ? <span aria-hidden="true" className={cn("font-display font-bold tracking-[-0.02em] tabular-nums", s.number, number.length > 3 && "scale-80")}>{number}</span> : null}
       <span aria-hidden="true" className={cn("max-w-[4em]", s.words)}>{words}</span>
     </span>
   )

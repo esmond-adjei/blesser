@@ -59,7 +59,7 @@ export function describeSource(row: Pick<ReviewRow, "source" | "rule" | "note" |
   const shown = displayValue(row)
   if (row.source === "member") return "Your change, remembered for this site"
   if (rule === "correction") return "Your earlier correction"
-  if (rule === "model:choice") return "Chosen by Blesser, review"
+  if (rule === "model:choice") return "Chosen by Blesser"
   if (rule.startsWith("inferred:")) return `From your ${INFERRED[rule.slice("inferred:".length)] ?? words(rule.slice("inferred:".length))}`
   if (rule.startsWith("concept:")) {
     if (/^Matched\b/.test(row.note)) return row.note
@@ -73,7 +73,7 @@ export function describeSource(row: Pick<ReviewRow, "source" | "rule" | "note" |
   }
   switch (row.source) {
     case "drafted":
-      return "Drafted by Blesser, review"
+      return "Drafted by Blesser"
     case "answer":
       return "From your saved answers"
     case "document":

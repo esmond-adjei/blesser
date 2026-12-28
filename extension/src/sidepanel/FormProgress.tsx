@@ -1,6 +1,6 @@
 import * as React from "react"
-import { Check, FileDown } from "lucide-react"
-import { Button } from "@blesser/ui"
+import { Check, ChevronDown, FileDown } from "lucide-react"
+import { Button, ProgressSun, cn } from "@blesser/ui"
 import { countProgress } from "../shared/progress"
 import type { FormExport, FormProgress } from "../shared/types"
 import { send } from "../shared/ui"
@@ -17,19 +17,17 @@ function save(bytes: Uint8Array, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 
-export function FormProgressCard({ tabId, progress, onSaved }: { tabId: number; progress: FormProgress; onSaved: (name: string) => void }) {
+export function FormProgressRow({ tabId, progress, onSaved }: { tabId: number; progress: FormProgress; onSaved: (name: string) => void }) {
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const [open, setOpen] = React.useState(false)
   const id = React.useId()
   const count = countProgress(progress)
   if (!count.total) return null
 
   const percent = Math.round((count.filled / count.total) * 100)
   const left = count.required - count.requiredFilled
-  const summary = `${count.filled} of ${count.total} ${count.total === 1 ? "field" : "fields"} filled.`
-  const required = !count.required ? "" : left ? ` ${left} required ${left === 1 ? "field" : "fields"} left.` : " All required fields are filled."
-  // Before anything is filled every section reads "0 of n"; the list earns its space once there's progress to show.
-  const sections = count.sections.length > 1 && count.filled > 0 ? count.sections : []
+  const sections = count.sections.length > 1 ? count.sections : []
 
   const download = async () => {
     setBusy(true)
@@ -46,46 +44,39 @@ export function FormProgressCard({ tabId, progress, onSaved }: { tabId: number; 
     }
   }
 
+  const text = (
+    <>
+      <span className="block text-callout font-semibold text-ink tabular-nums">{count.filled} of {count.total} filled</span>
+      {left ? <span className="block text-footnote text-ink-secondary">{left} required left</span> : null}
+    </>
+  )
+
   return (
-    <section aria-labelledby={`${id}-title`} className="bl-enter space-y-3 rounded-lg border border-separator bg-surface p-3.5 [--i:1]">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id={`${id}-title`} className="type-title-3 text-ink">Form progress</h2>
-        <p className="text-footnote font-semibold text-ink tabular-nums">{percent}%</p>
+    <section aria-label="Form progress" className="px-4 py-3">
+      <div className="flex items-center gap-3">
+        <ProgressSun value={percent} label="Form filled" />
+        {sections.length ? (
+          <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="flex min-h-control-md min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-focus">
+            <span className="min-w-0">{text}</span>
+            <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-ink-secondary transition-transform duration-160", open && "rotate-180")} />
+          </button>
+        ) : <div className="min-w-0 flex-1">{text}</div>}
+        <Button variant="quiet" iconOnly icon={<FileDown />} aria-label="Download as Word" data-tooltip="Download as Word" disabled={busy} onClick={() => void download()} className="-mr-2.5 text-ink-secondary" />
       </div>
-      <div className="space-y-1.5">
-        <div
-          role="progressbar"
-          aria-labelledby={`${id}-title`}
-          aria-valuemin={0}
-          aria-valuemax={count.total}
-          aria-valuenow={count.filled}
-          aria-valuetext={`${count.filled} of ${count.total} fields filled`}
-          className="h-1.5 overflow-hidden rounded-full bg-surface-sunk"
-        >
-          <div className="h-full rounded-full bg-forest transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${percent}%` }} />
-        </div>
-        <p className="text-footnote text-ink-secondary">{summary}{required}</p>
-      </div>
-      {sections.length ? (
-        <ul aria-label="Sections" className="divide-y divide-separator rounded-md bg-surface-sunk">
+      {open && sections.length ? (
+        <ul id={id} aria-label="Sections" className="mt-2 ml-16">
           {sections.map((section, i) => {
-            const done = section.filled === section.total
+            const name = section.name || "General"
             return (
-              <li key={`${i}:${section.name}`} className="flex items-center justify-between gap-3 px-3 py-1.5 text-footnote">
-                <span className="min-w-0 truncate text-ink" title={section.name || "General"}>{section.name || "General"}</span>
-                <span className={done ? "flex shrink-0 items-center gap-1 text-positive tabular-nums" : "shrink-0 text-ink-secondary tabular-nums"}>
-                  {done ? <Check className="size-3.5" aria-hidden="true" /> : null}
-                  {section.filled} of {section.total}
-                </span>
+              <li key={`${i}:${section.name}`} className="flex items-center justify-between gap-3 py-1.5 text-footnote text-ink">
+                <span className="min-w-0 truncate" title={name}>{name}</span>
+                {section.filled === section.total ? <Check className="size-4 shrink-0 text-positive" role="img" aria-label="Done" /> : <span className="shrink-0 text-ink-secondary tabular-nums">{section.filled} of {section.total}</span>}
               </li>
             )
           })}
         </ul>
       ) : null}
-      <Button variant="secondary" size="sm" icon={<FileDown aria-hidden="true" />} className="w-full" disabled={busy} onClick={() => void download()}>
-        {busy ? "Preparing…" : "Download as Word"}
-      </Button>
-      {error ? <p role="alert" className="rounded-md bg-critical-soft px-3 py-2 text-footnote text-critical">{error}</p> : null}
+      {error ? <p role="alert" className="mt-2 text-footnote text-critical">{error}</p> : null}
     </section>
   )
 }

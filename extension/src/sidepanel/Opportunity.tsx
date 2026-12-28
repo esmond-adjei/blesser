@@ -1,7 +1,6 @@
 import * as React from "react"
-import { BookmarkPlus, Check, ListChecks } from "lucide-react"
-import { Button, Chip, Countdown, daysUntil } from "@blesser/ui"
-import { ActionContextMenu, ActionMenuButton, type MenuAction } from "../../../webapp/src/components/ui/menu"
+import { Button, DaysSun, daysUntil } from "@blesser/ui"
+import { Select } from "../../../webapp/src/components/ui/select"
 import type { ApplicationStatus, NewApplication, PageDetails, Review, TrackedApplication } from "../shared/types"
 import { send } from "../shared/ui"
 import { SaveDialog } from "./SaveDialog"
@@ -79,48 +78,29 @@ export function Opportunity({
 
   const title = details?.title || pageTitle || review?.title || review?.host || "Current page"
   const deadline = details?.deadline_date
-  const actions: MenuAction[] =
-    details && tabId !== null
-      ? [{
-          kind: "radio",
-          label: "Status",
-          icon: <ListChecks />,
-          value: details.status,
-          options: STATUSES,
-          onChange: (status) => void run(() => send<TrackedApplication>({ type: "setStatus", tabId, status: status as ApplicationStatus })),
-        }]
-      : []
-
-  const card = (
-    <section aria-label="Opportunity on this page" aria-busy={busy} className="bl-enter space-y-2 rounded-lg border border-separator bg-surface p-3.5">
-      <div className="flex items-start justify-between gap-2">
-        <h1 className="min-w-0 wrap-anywhere type-title-3 text-ink">{title}</h1>
-        {actions.length ? <ActionMenuButton actions={actions} label="Opportunity actions" className="-my-1" /> : null}
-      </div>
+  return (
+    <section aria-label="Opportunity on this page" aria-busy={busy} className="flex gap-3 px-4 py-4">
       {details ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Countdown
-            daysLeft={deadline ? daysUntil(deadline) : null}
-            date={deadline}
-            rolling={!deadline && /\brolling\b/i.test(details.deadline)}
-            label={details.deadline}
-            className="max-w-full whitespace-normal"
+        <DaysSun daysLeft={deadline ? daysUntil(deadline) : null} date={deadline} rolling={!deadline && /\brolling\b/i.test(details.deadline)} label={details.deadline} />
+      ) : null}
+      <div className="min-w-0 flex-1 space-y-2">
+        <h1 className="wrap-anywhere text-headline text-ink">{title}</h1>
+        {details && tabId !== null ? (
+          <Select
+            size="sm"
+            aria-label="Status"
+            value={details.status}
+            options={STATUSES}
+            disabled={busy}
+            onChange={(status) => void run(() => send<TrackedApplication>({ type: "setStatus", tabId, status: status as ApplicationStatus }))}
+            className="w-fit"
           />
-          <Chip tone="forest" icon={<Check aria-hidden="true" />}>{statusLabel(details.status)}</Chip>
-        </div>
-      ) : details === null ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Chip>Not in your applications</Chip>
-          <Button size="sm" variant="secondary" icon={<BookmarkPlus aria-hidden="true" />} disabled={busy} onClick={() => void startSave()}>
-            {busy ? "Saving…" : "Save to my applications"}
-          </Button>
-        </div>
-      ) : null}
-      {error ? <p role="alert" className="text-footnote text-critical">{error}</p> : null}
-      {draft ? (
-        <SaveDialog open details={draft} onClose={() => setDraft(null)} onSave={save} />
-      ) : null}
+        ) : details === null ? (
+          <Button size="sm" disabled={busy} onClick={() => void startSave()}>{busy ? "Saving…" : "Save to my applications"}</Button>
+        ) : null}
+        {error ? <p role="alert" className="text-footnote text-critical">{error}</p> : null}
+      </div>
+      {draft ? <SaveDialog details={draft} onClose={() => setDraft(null)} onSave={save} /> : null}
     </section>
   )
-  return actions.length ? <ActionContextMenu actions={actions}>{card}</ActionContextMenu> : card
 }

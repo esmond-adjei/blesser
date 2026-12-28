@@ -59,7 +59,7 @@ The API must allow the extension's origin in CORS (`CORS_ORIGINS=*` in dev, or a
 
 ## The side panel
 
-The toolbar button opens Chrome's side panel (`chrome.sidePanel`, `setPanelBehavior({openPanelOnActionClick: true})`); there is no popup. The panel stays open while the member moves between tabs, pages and form steps, and always works on the active tab of its window. It holds: who it fills as (Me or a project), the drafting switch, **Fill this page**, and the review list for that tab, plus **Mark as applied** and **Report a problem**.
+The toolbar button opens Chrome's side panel (`chrome.sidePanel`, `setPanelBehavior({openPanelOnActionClick: true})`); there is no popup. The panel stays open while the member moves between tabs, pages and form steps, and always works on the active tab of its window. From top to bottom it holds: the opportunity with its days left and status (or **Save to my applications**), how much of the form is filled with the Word download, the drafting switch, the review list with the fields that need the member first, and a fixed bar with who it fills as (me or a project) and **Fill this page**. **Report a problem** is in the header menu.
 
 ## Filling
 
@@ -75,10 +75,10 @@ Grouped as **Filled**, **Drafted** and **Needs you**. Each row shows the field l
 | `concept:gender` | the note when it reads "Matched 'Male' to 'Man'", else "Matched your gender to 'Man'" |
 | `qualifier:education.country` | From your education: country |
 | `correction` | Your earlier correction |
-| `model:choice` | Chosen by Blesser, review |
-| none, `source: drafted` | Drafted by Blesser, review |
+| `model:choice` | Chosen by Blesser |
+| none, `source: drafted` | Drafted by Blesser |
 
-Medium and low confidence show as a quiet "Medium confidence" tag; high shows nothing. Open a row (click, or Enter on it) for its actions:
+A medium or low confidence row says "Check this." with its source. The source of other rows shows when the row is open. Clicking a Needs you row opens its editor. A row's actions are behind its button on hover or focus, or a right-click:
 
 - **Jump to field** scrolls to the field and flashes it.
 - **Edit** (or **Fill in** for Needs you) opens an editor fitted to the field: a dropdown of the form's own options for selects and radios, checkboxes for multi-choice, Yes/No for a single checkbox, a text area with the word count for long answers. **Save to page** (Ctrl/Cmd+Enter; Escape cancels) writes through the same native setter and `focus`/`input`/`change`/`blur` events as filling, reads the value back, and sends feedback.
@@ -91,7 +91,7 @@ Feedback is `POST /api/app/autofill/feedback` with `{page: {url, host}, field, f
 
 - **Navigation.** The service worker listens to `tabs.onUpdated`; when the reviewed tab starts loading, the review is marked "navigated" and the panel offers **Fill this step**, with the old list kept below (its page actions disabled).
 - **New steps on the same page.** After a fill, the content script runs a `MutationObserver` (childList plus `hidden`, `style`, `class`, `aria-hidden`), debounced; when fields appear that weren't there, it reports `blesser.step` and the panel offers **Fill this step**.
-- **Member edits.** The content script listens to trusted `input` and `change` events on fields Blesser filled (Blesser's own writes are untrusted events, so they never count). When the value settles and differs from what the panel shows, the row offers **Remember this correction** (sends feedback) or **Just this once**.
+- **Member edits.** The content script listens to trusted `input` and `change` events on fields Blesser filled (Blesser's own writes are untrusted events, so they never count). When the value settles and differs from what the panel shows, the row offers **Remember for this site** (sends feedback) or **Just this once**.
 
 Content scripts can only report these two page events to the service worker; every action comes from the extension's own pages. Nothing is watched before the member presses Fill, and nothing survives a page load.
 
@@ -109,7 +109,7 @@ Apply kit, **Corrections** (`/kit/corrections`) lists `GET /api/app/autofill/cor
 
 Collection reads labels from `aria-labelledby`, `<label for>`, wrapping labels (minus the branch that holds the control), `aria-label`, then the question text around the field; help text from `aria-describedby` and nearby text; sections from fieldset legends or the nearest heading; options for selects, radio and checkbox groups; required flags (`required`, `aria-required`, `*`, `✱`); `maxlength`; word limits from the text ("max 200 words", "(300 words max)", "up to 80 words").
 
-Filling writes through the native value setter and fires `focus`, `input`, `change` and `blur`, so React, Vue and Angular see the change. Selects and options match by value, then label, then a single unambiguous partial match. Dates are converted to the input's format. Rich text editors get `insertText`, falling back to text plus an `input` event. Files are built from the downloaded document and attached with `DataTransfer`, after checking `accept`. Filled fields get a green outline; drafted ones a dashed amber outline and a "Drafted by Blesser, review" tag drawn in an overlay (shadow DOM), so page markup isn't touched. Fields the member already typed in are left alone; a second Fill refreshes only Blesser's own values.
+Filling writes through the native value setter and fires `focus`, `input`, `change` and `blur`, so React, Vue and Angular see the change. Selects and options match by value, then label, then a single unambiguous partial match. Dates are converted to the input's format. Rich text editors get `insertText`, falling back to text plus an `input` event. Files are built from the downloaded document and attached with `DataTransfer`, after checking `accept`. Filled fields get a green outline; drafted ones a dashed amber outline and a "Draft, check this" tag drawn in an overlay (shadow DOM), so page markup isn't touched. Fields the member already typed in are left alone; a second Fill refreshes only Blesser's own values.
 
 ## What it never does
 
@@ -118,7 +118,7 @@ Filling writes through the native value setter and fires `focus`, `input`, `chan
 - Never reads a page until the member presses Fill. Permissions are `activeTab`, `scripting`, `storage`, `sidePanel` and `contextMenus`; host access is optional (`https://*/*`, `http://*/*`) and only requested when the member presses **Allow on all sites**, and `tabs.onUpdated` is used without the `tabs` permission (it only needs to know a load started).
 - Never sends values in a problem report: field descriptors and the member's note only.
 - Never operates custom ARIA widgets (Google Forms choices, react-select): they appear under "need you" with the suggested answer.
-- Never stores what it filled. The API keeps a usage counter, and the corrections the member chose to send (edits, "Wrong field", "Remember this correction"), which the member can delete in the Apply kit.
+- Never stores what it filled. The API keeps a usage counter, and the corrections the member chose to send (edits, "Wrong field", "Remember for this site"), which the member can delete in the Apply kit.
 
 ## Tests
 
