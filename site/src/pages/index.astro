@@ -4,7 +4,24 @@ import community from "@blesser/ui/illustrations/site-community.webp"
 import community768 from "@blesser/ui/illustrations/site-community-768.webp"
 import path from "@blesser/ui/illustrations/site-path.webp"
 import path768 from "@blesser/ui/illustrations/site-path-768.webp"
+import findLight from "../assets/app/find-light.webp"
+import findDark from "../assets/app/find-dark.webp"
+import findPhoneLight from "../assets/app/find-phone-light.webp"
+import findPhoneDark from "../assets/app/find-phone-dark.webp"
+import scanLight from "../assets/app/scan-light.webp"
+import scanDark from "../assets/app/scan-dark.webp"
+import scanPhoneLight from "../assets/app/scan-phone-light.webp"
+import scanPhoneDark from "../assets/app/scan-phone-dark.webp"
+import trackLight from "../assets/app/track-light.webp"
+import trackDark from "../assets/app/track-dark.webp"
+import trackPhoneLight from "../assets/app/track-phone-light.webp"
+import trackPhoneDark from "../assets/app/track-phone-dark.webp"
+import kitLight from "../assets/app/kit-light.webp"
+import kitDark from "../assets/app/kit-dark.webp"
+import kitPhoneLight from "../assets/app/kit-phone-light.webp"
+import kitPhoneDark from "../assets/app/kit-phone-dark.webp"
 import Base from "../layouts/Base.astro"
+import AppShot from "../components/AppShot.astro"
 import HomeSection from "../components/HomeSection.astro"
 import OpportunityList from "../components/OpportunityList.astro"
 import Illustration from "../components/Illustration.astro"
@@ -16,7 +33,7 @@ import { STATIC_BUILD, registerUrl, siteUrl, withBase } from "../lib/config"
 import { isClosed } from "../lib/format"
 import { organizationLd } from "../lib/seo"
 
-const SHOWN = 6
+const SHOWN = 4
 const AUDIENCES = [
   { slug: "startups", label: "Startups" },
   { slug: "researchers", label: "Researchers" },
@@ -32,21 +49,17 @@ const failed = siteData instanceof ApiError
 if (failed && !STATIC_BUILD) Astro.response.status = 503
 
 const content = failed ? null : siteData.content
-const heroTitle = content?.hero_title || "Find your next opportunity."
+const heroTitle = "Find it before it closes."
 const heroSubtitle =
-  content?.hero_subtitle ||
-  "Looking for a grant, a scholarship or a place on an accelerator? Blesser brings them together for startups, researchers and students in Ghana."
+  "Ever found the right grant the week after it closed? Blesser helps startups, researchers and students in Ghana find funding in time, and see each application through."
 
 const today = new Date().toISOString().slice(0, 10)
 const isActive = (a: Announcement | null | undefined): a is Announcement =>
   !!a?.text && (!a.starts_on || a.starts_on <= today) && (!a.ends_on || a.ends_on >= today)
 const announcement = isActive(content?.announcement) ? content.announcement : null
 
-const closingSoon = failed ? [] : siteData.closing_soon.filter((o) => !isClosed(o)).slice(0, SHOWN)
-const closingIds = new Set(closingSoon.map((o) => o.id))
-// Featured first, then the newest, and never one that Closing soon already shows.
-const candidates = [...(failed ? [] : siteData.featured), ...(recent instanceof ApiError ? [] : recent.items)]
-const open = [...new Map(candidates.filter((o) => !isClosed(o) && !closingIds.has(o.id)).map((o) => [o.id, o])).values()].slice(0, SHOWN)
+const candidates = failed ? [] : [...siteData.closing_soon, ...siteData.featured, ...(recent instanceof ApiError ? [] : recent.items)]
+const open = [...new Map(candidates.filter((o) => !isClosed(o)).map((o) => [o.id, o])).values()].slice(0, SHOWN)
 const publicCollections = collections instanceof ApiError ? [] : collections.filter((c) => c.items.some((o) => !isClosed(o)))
 ---
 
@@ -71,34 +84,94 @@ const publicCollections = collections instanceof ApiError ? [] : collections.fil
       <div>
         <h1 id="hero-title" class="m-0 type-hero break-words text-ink max-sm:text-[42px] max-sm:leading-[46px] xl:text-[68px] xl:leading-[70px]">{heroTitle}</h1>
         <p class="m-0 mt-5 max-w-[46ch] text-lg leading-7 text-ink-secondary">{heroSubtitle}</p>
-        <form method="get" action={withBase("/opportunities")} role="search" class="mt-8">
-          <SearchField />
-        </form>
-        <nav aria-label="Who it's for" class="mt-4 flex flex-wrap gap-2">
-          {AUDIENCES.map((a) => <a href={withBase(`/${a.slug}`)} class={buttonVariants({ variant: "secondary" })}>{a.label}</a>)}
-        </nav>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <a href={registerUrl()} class={buttonVariants({ variant: "primary", size: "lg" })}>Create account</a>
+          <a href={withBase("/opportunities")} class={buttonVariants({ variant: "secondary", size: "lg" })}>Browse opportunities</a>
+        </div>
       </div>
       <Illustration full={community} small={community768} sizes="(min-width: 1024px) 580px, 100vw" eager class="rounded-lg" />
     </div>
   </section>
 
+  <section aria-labelledby="find" class="site-container pt-16 md:pt-24">
+    <div class="grid gap-x-12 gap-y-4 lg:grid-cols-2 lg:items-baseline">
+      <h2 id="find" class="m-0 type-title-1 text-ink">See what fits you.</h2>
+      <p class="m-0 max-w-[52ch] text-lg leading-7 text-ink-secondary">
+        Tell Blesser what you're looking for, and hear about it when a new grant, scholarship or fellowship fits.
+      </p>
+    </div>
+    <AppShot
+      shot={{ light: findLight, dark: findDark }}
+      phone={{ light: findPhoneLight, dark: findPhoneDark }}
+      alt="Opportunities in Blesser, soonest deadline first, with a master's scholarship open beside the list."
+      class="mt-8 md:mt-10"
+    />
+  </section>
+
+  <section aria-labelledby="scan" class="site-container grid items-center gap-8 pt-20 md:pt-32 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+    <div>
+      <h2 id="scan" class="m-0 type-title-1 text-ink">Send Blesser looking.</h2>
+      <p class="m-0 mt-4 max-w-[46ch] text-lg leading-7 text-ink-secondary">
+        Need something more specific, like funding for climate research? Ask for it in your own words, and Blesser searches the web for you.
+      </p>
+    </div>
+    <AppShot
+      shot={{ light: scanLight, dark: scanDark }}
+      phone={{ light: scanPhoneLight, dark: scanPhoneDark }}
+      alt="A finished search for research funding in climate, farming and health, with five opportunities found."
+    />
+  </section>
+
+  <section aria-labelledby="track" class="site-container pt-20 md:pt-32">
+    <div class="grid gap-x-12 gap-y-4 lg:grid-cols-2 lg:items-baseline">
+      <h2 id="track" class="m-0 type-title-1 text-ink">See it through.</h2>
+      <p class="m-0 max-w-[52ch] text-lg leading-7 text-ink-secondary">
+        Found a few worth applying for? Follow each one from saved to accepted, tick off what it needs, and get a reminder before it closes.
+      </p>
+    </div>
+    <AppShot
+      shot={{ light: trackLight, dark: trackDark }}
+      phone={{ light: trackPhoneLight, dark: trackPhoneDark }}
+      alt="Applications on a board, moving from saved and preparing to submitted, interview and decision."
+      class="mt-8 md:mt-10"
+    />
+  </section>
+
+  <section aria-labelledby="kit" class="site-container pt-20 md:pt-32">
+    <div class="grid items-center gap-8 sm:grid-cols-2 sm:rounded-xl sm:bg-forest-soft sm:px-10 sm:pt-12 lg:gap-16 lg:px-16">
+      <div class="sm:order-2 sm:pb-12">
+        <h2 id="kit" class="m-0 type-title-1 text-ink">Write it once.</h2>
+        <p class="m-0 mt-4 max-w-[46ch] text-lg leading-7 text-ink-secondary">
+          How many forms have asked you the same question? Keep your best answers, your CV and your details together, ready for the next one.
+        </p>
+      </div>
+      <div class="sm:mx-auto sm:h-[520px] sm:w-full sm:max-w-[340px] sm:overflow-hidden">
+        <AppShot
+          shot={{ light: kitLight, dark: kitDark }}
+          phone={{ light: kitPhoneLight, dark: kitPhoneDark }}
+          alt="Saved answers in the Apply kit, starting with Why do you want this fellowship?"
+          class="sm:rounded-b-none sm:border-b-0"
+        />
+      </div>
+    </div>
+  </section>
+
   {failed && <ApiErrorSection />}
 
-  {
-    open.length > 0 && (
-      <HomeSection id="open" title="See what's open." link={{ href: withBase("/opportunities"), label: "All opportunities" }}>
-        <OpportunityList items={open} />
-      </HomeSection>
-    )
-  }
-
-  {
-    closingSoon.length > 0 && (
-      <HomeSection id="closing-soon" title="There's still time." link={{ href: withBase("/opportunities?closing_within=14"), label: "All closing soon" }}>
-        <OpportunityList items={closingSoon} />
-      </HomeSection>
-    )
-  }
+  <section aria-labelledby="open" class="site-container grid gap-x-12 gap-y-6 pt-20 md:pt-32 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+    <div>
+      <h2 id="open" class="m-0 type-title-1 text-ink">Look around first.</h2>
+      <nav aria-label="Who it's for" class="mt-5 flex flex-wrap gap-2">
+        {AUDIENCES.map((a) => <a href={withBase(`/${a.slug}`)} class={buttonVariants({ variant: "secondary" })}>{a.label}</a>)}
+      </nav>
+    </div>
+    <div class="min-w-0">
+      <form method="get" action={withBase("/opportunities")} role="search">
+        <SearchField />
+      </form>
+      {open.length > 0 && <div class="mt-4"><OpportunityList items={open} /></div>}
+    </div>
+  </section>
 
   {
     publicCollections.length > 0 && (
@@ -120,27 +193,16 @@ const publicCollections = collections instanceof ApiError ? [] : collections.fil
     )
   }
 
-  <section aria-labelledby="track" class="site-container pt-16 md:pt-24">
+  <section aria-labelledby="join" class="site-container pt-20 md:pt-32">
     <div class="grid items-center gap-8 md:grid-cols-2 lg:gap-16">
       <Illustration full={path} small={path768} sizes="(min-width: 768px) 560px, 100vw" class="rounded-lg" />
       <div>
-        <h2 id="track" class="m-0 type-title-1 text-ink">See it through.</h2>
-        <p class="m-0 mt-4 max-w-[46ch] text-lg leading-7 text-ink-secondary">
-          Found one worth applying for? Keep its deadline, checklist and notes together on Blesser, and get a reminder before it closes.
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <section aria-labelledby="join" class="site-container pt-16 md:pt-24">
-    <div class="flex flex-col items-start gap-6 rounded-xl bg-forest-soft px-6 py-10 md:flex-row md:items-center md:justify-between md:gap-12 md:px-12 md:py-14">
-      <div>
         <h2 id="join" class="m-0 type-title-1 text-ink">Ready to find yours?</h2>
-        <p class="m-0 mt-3 max-w-[48ch] text-lg leading-7 text-ink-secondary">
+        <p class="m-0 mt-4 max-w-[46ch] text-lg leading-7 text-ink-secondary">
           Your account is free, and it shows you opportunities that aren't on this site.
         </p>
+        <a href={registerUrl()} class={buttonVariants({ variant: "primary", size: "lg", className: "mt-8" })}>Create account</a>
       </div>
-      <a href={registerUrl()} class={buttonVariants({ variant: "primary", size: "lg" })}>Create account</a>
     </div>
   </section>
 </Base>
