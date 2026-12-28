@@ -1,59 +1,51 @@
-import { logoSvg, opportunityArt, type ArtElement, type ArtShape } from "@blesser/ui"
+import { LOGO, logoSvg } from "@blesser/ui"
+import type { Dye } from "./cloth"
 
-// Light-theme token values: resvg cannot resolve CSS variables.
-export const C = {
-  canvas: "#f6f7f1",
-  surface: "#ffffff",
-  separator: "#e1e5d9",
+// The member app's calm palette as plain values: resvg cannot resolve CSS variables.
+const C = {
+  paper: "#ffffff",
   ink: "#14241c",
-  inkSecondary: "#475a4f",
-  sun: "#ffbe1a",
-  sunSoft: "#fff3cc",
-  sunInk: "#875c00",
-  forest: "#0f4f3b",
-  forestSoft: "#e1f1e8",
-  link: "#13704f",
-  bloom: "#ff7d66",
-  onForest: "#ffffff",
+  forest: "#24483c",
+  forestDeep: "#1a372d",
+  leaf: "#28634c",
+  gold: "#e9b949",
+  goldSoft: "#f6e7bd",
+  bloom: "#e8836b",
+  bloomDeep: "#7c3626",
 }
 
-const TOKENS: Record<string, string> = {
-  "var(--forest)": C.forest,
-  "var(--forest-soft)": C.forestSoft,
-  "var(--on-forest)": C.onForest,
-  "var(--sun)": C.sun,
-  "var(--sun-soft)": C.sunSoft,
-  "var(--link)": C.link,
-  "var(--bloom)": C.bloom,
-  "var(--surface)": C.surface,
-}
-// The card's motif colour per category, as OpportunityArt's light theme sets --art-motif.
-const MOTIF: Record<string, string> = { startup: C.link, research: C.surface, student: C.surface }
+export type Scheme = { ground: string; ink: string; quiet: string; dark: boolean; dye: Dye }
 
-const color = (value: string | undefined, motif: string) =>
-  !value ? "none" : value === "var(--art-motif)" ? motif : (TOKENS[value] ?? value)
-
-function draw(e: ArtElement, motif: string): string {
-  if (e.t === "rect")
-    return `<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.r}" fill="${color(e.fill, motif)}"/>`
-  const stroke = e.stroke ? ` stroke="${color(e.stroke, motif)}" stroke-width="${e.sw ?? 0}"` : ""
-  return `<circle cx="${e.cx}" cy="${e.cy}" r="${e.r}" fill="${color(e.fill, motif)}"${stroke}/>`
+const RESEARCH: Scheme = {
+  ground: C.forest,
+  ink: C.paper,
+  quiet: "#dfe9e3",
+  dark: true,
+  dye: { ground: C.ink, warp: C.bloom, weft: C.goldSoft, accent: C.bloom, sun: C.gold, ray: C.goldSoft },
 }
 
-/** OpportunityArt's drawing as a standalone SVG data URI, cropped to fill width x height. */
-export function artDataUri(seed: string, category: string, kind: string, shape: ArtShape, width: number, height: number): string {
-  const art = opportunityArt(seed, { category, kind, shape })
-  const motif = MOTIF[category] ?? C.surface
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${art.width} ${art.height}" preserveAspectRatio="xMidYMid slice">` +
-    `<rect width="${art.width}" height="${art.height}" fill="${color(art.ground, motif)}"/>` +
-    art.motif.map((e) => draw(e, motif)).join("") +
-    art.path.map((e) => draw(e, motif)).join("") +
-    `</svg>`
+/** One ground colour per audience, so a feed of cards has some breadth. */
+const SCHEMES: Record<string, Scheme> = {
+  research: RESEARCH,
+  startup: {
+    ground: C.gold,
+    ink: C.ink,
+    quiet: "#33402f",
+    dark: false,
+    dye: { ground: C.forest, warp: C.ink, weft: C.goldSoft, accent: C.leaf, sun: C.bloom, ray: C.paper },
+  },
+  student: {
+    ground: C.bloom,
+    ink: C.ink,
+    quiet: "#2f2a22",
+    dark: false,
+    dye: { ground: C.forest, warp: C.ink, weft: C.goldSoft, accent: C.bloomDeep, sun: C.gold, ray: C.paper },
+  },
+}
+
+export const schemeFor = (category: string): Scheme => SCHEMES[category] ?? RESEARCH
+
+export function logoDataUri(size: number, dark: boolean): string {
+  const svg = dark ? logoSvg("color", size).replaceAll(LOGO.forest, C.paper) : logoSvg("mark", size)
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`
-}
-
-/** The logo mark, as in Logo variant="mark". */
-export function markDataUri(size: number): string {
-  return `data:image/svg+xml;base64,${Buffer.from(logoSvg("mark", size)).toString("base64")}`
 }

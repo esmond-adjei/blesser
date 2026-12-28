@@ -45,7 +45,7 @@ function deadlineLabel(t: Pick<SharedTeaser, "status" | "rolling" | "deadline_da
 
 /** "Scholarship for students"; just the kind when the audience is unknown. */
 export function shareLabel(kind: string, category: string): string {
-  const k = kindLabel(kind)
+  const k = kind === "other" ? "Opportunity" : kindLabel(kind)
   const c = category ? categoryLabel(category) : ""
   if (!k) return c
   return c ? `${k} for ${c.toLowerCase()}` : k
