@@ -1,6 +1,6 @@
 """Auth storage: registration, credential checks, refresh rotation (hashes only)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
 
@@ -16,6 +16,9 @@ from api.core.exceptions import (
     RateLimitError,
 )
 from api.core.time import utcnow_naive
+
+# Covers a second tab or a reload that presents the token before the new one is stored.
+REFRESH_GRACE = timedelta(seconds=30)
 
 
 def _normalize_email(email: str) -> str:
@@ -130,17 +133,33 @@ async def refresh(
             .with_for_update()
         )
     ).scalar_one_or_none()
-    if grant is None:
+    now = utcnow_naive()
+    if grant is None or (grant.used_at and grant.used_at <= now - REFRESH_GRACE):
         raise AuthError("Refresh token is unknown or already used.")
-    if grant.expires_at <= utcnow_naive():
+    if grant.expires_at <= now:
         raise AuthError("Refresh token expired; sign in again.")
     user = await session.get(auth_models.User, grant.user_id)
     if user is None:
         raise AuthError("Account is gone; sign in again.")
     check_account(user, audience)
-    await session.delete(grant)
+    if audience == "app":
+        await _forget_used(session, user.id, before=now - REFRESH_GRACE)
+        grant.used_at = grant.used_at or now
+    else:
+        await session.delete(grant)
     tokens = await _issue_pair(session, user, audience, commit=commit)
     return {"user": to_user_out(user), "tokens": tokens}
+
+
+async def _forget_used(session, user_id: str, before: datetime | None = None) -> None:
+    query = delete(auth_models.RefreshToken).where(
+        auth_models.RefreshToken.user_id == user_id,
+        auth_models.RefreshToken.audience == "app",
+        auth_models.RefreshToken.used_at.is_not(None),
+    )
+    if before is not None:
+        query = query.where(auth_models.RefreshToken.used_at <= before)
+    await session.execute(query)
 
 
 async def logout(
@@ -162,6 +181,8 @@ async def logout(
             .returning(auth_models.RefreshToken.user_id)
         )
     ).scalar_one_or_none()
+    if revoked is not None and audience == "app":
+        await _forget_used(session, revoked)
     if revoked is not None and push_endpoint:
         # Only this grant's account's subscription: the endpoint alone proves nothing.
         from api.notifications import models as notification_models

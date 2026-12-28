@@ -5,7 +5,7 @@ import { formatDate } from "./shared";
 
 type Task = NonNullable<Scan["tasks"]>[number];
 
-const AUDIENCE: Record<string, string> = { startup: "Startups", research: "Researchers", student: "Students" };
+export const AUDIENCE: Record<string, string> = { startup: "Startups", research: "Researchers", student: "Students" };
 
 const statusTone = (status: string) =>
   status === "done" ? "forest" : status === "running" ? "sun" : status === "failed" ? "critical" : "neutral";
@@ -20,9 +20,9 @@ export function ScanTrace({ scan }: { scan: Scan }) {
   return (
     <div className="trace">
       <header className="trace-head">
-        <h2>
+        <h3>
           {scan.categories.map((c) => AUDIENCE[c] ?? c).join(", ")} in {scan.region}
-        </h2>
+        </h3>
         <p className="subline">
           {scan.owner_email || "Owner not provided"}, {formatDate(scan.created_at)}
         </p>

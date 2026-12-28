@@ -1,11 +1,12 @@
 """Scan lifecycle: start, read, cancel, delete, conclude. Callers own the commit unless noted."""
 
 import json
+import re
 from datetime import timedelta
 from urllib.parse import urlsplit
 
-from sqlalchemy import func, select, tuple_, update
-from sqlalchemy.orm import aliased
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import defer
 
 from api.core.config import settings
 from api.core.exceptions import ConflictError, NotFoundError
@@ -74,17 +75,17 @@ KIND_PLURALS = {
     "job": "jobs",
 }
 _KIND_WORDS = {
-    "scholarship": ("scholarship", "bursar", "tuition"),
-    "fellowship": ("fellowship",),
-    "grant": ("grant", "funding", "seed fund"),
-    "job": (" job", "jobs", "hiring", "career", "vacanc", "engineer role"),
-    "internship": ("internship", "intern "),
-    "accelerator": ("accelerator",),
-    "incubator": ("incubat",),
-    "competition": ("competition", "challenge", "prize", "hackathon"),
-    "conference": ("conference", "summit"),
-    "training": ("training", "bootcamp", "course"),
-    "call_for_proposals": ("call for proposals", "proposals"),
+    "scholarship": r"scholarships?|bursar(?:y|ies)|tuition",
+    "fellowship": r"fellowships?",
+    "grant": r"grants?|seed fund(?:ing)?",
+    "job": r"jobs?|hiring|vacanc(?:y|ies)",
+    "internship": r"internships?|interns?",
+    "accelerator": r"accelerators?",
+    "incubator": r"incubators?|incubation",
+    "competition": r"competitions?|prizes?|hackathons?",
+    "conference": r"conferences?|summits?",
+    "training": r"training|bootcamps?",
+    "call_for_proposals": r"calls? for proposals",
 }
 
 
@@ -92,13 +93,17 @@ def scan_kinds(kinds, focus: str = "") -> list[str]:
     """The listing types a scan is for: the ones picked, else any its focus names."""
     if kinds:
         return list(kinds)
-    text = f" {(focus or '').casefold()} "
-    return [k for k, words in _KIND_WORDS.items() if any(w in text for w in words)][:3]
+    text = (focus or "").casefold()
+    return [
+        k for k, words in _KIND_WORDS.items() if re.search(rf"\b(?:{words})\b", text)
+    ][:3]
 
 
 def kinds_phrase(kinds) -> str:
     words = [KIND_PLURALS.get(k, k.replace("_", " ")) for k in kinds]
-    return words[0] if len(words) < 2 else f"{', '.join(words[:-1])} and {words[-1]}"
+    return (
+        "".join(words) if len(words) < 2 else f"{', '.join(words[:-1])} and {words[-1]}"
+    )
 
 
 async def start_scan(
@@ -165,7 +170,10 @@ def _tried(tasks, limit: int = 15) -> dict[str, list[str]]:
 
 async def steer_scan(session, user_id: str, scan_id: str, prompt: str) -> m.Scan:
     """Queue a follow-up run on a finished scan, steered by what the member said."""
-    scan = await get_or_404(session, user_id, scan_id)
+    # Locked, so two follow-ups sent together can't both find the scan idle.
+    scan = await session.get(m.Scan, scan_id, with_for_update=True)
+    if scan is None or scan.user_id != user_id:
+        raise NotFoundError("Scan not found")
     if scan.kind not in ("member", "scheduled"):
         raise ConflictError("This scan can't be steered.")
     if scan.status == "running":
@@ -178,6 +186,7 @@ async def steer_scan(session, user_id: str, scan_id: str, prompt: str) -> m.Scan
         .all()
     )
     tried = _tried(earlier)
+    run = max((t.run for t in earlier), default=0) + 1
     for category in scan.categories:
         session.add(
             m.ScanTask(
@@ -185,6 +194,7 @@ async def steer_scan(session, user_id: str, scan_id: str, prompt: str) -> m.Scan
                 user_id=user_id,
                 task_type=TASK_TYPE,
                 target=f"category:{category}",
+                run=run,
                 metrics={
                     "steer": prompt.strip(),
                     "pipeline_complete": True,
@@ -247,6 +257,7 @@ def task_out(task: m.ScanTask) -> dict:
         "id": task.id,
         "metrics": task.metrics or {},
         "task_type": task.task_type,
+        "run": task.run,
         "target": task.target,
         "status": m.status_str(task.status),
         "error": task.error,
@@ -261,7 +272,7 @@ def task_out(task: m.ScanTask) -> dict:
     }
 
 
-def _visible_find():
+def visible_find():
     """Finds a member may see: listings this scan newly added, whether or not they've
     been reviewed. Listings already in the catalogue are on their feed, so a scan doesn't list them."""
     return m.ScanFind.created.is_(True) & Opportunity.status.in_(
@@ -280,10 +291,19 @@ async def find_counts(session, scan_ids: list[str]) -> dict[str, tuple[int, int]
             func.count().filter(m.ScanFind.created.is_(True)),
         )
         .join(Opportunity, Opportunity.id == m.ScanFind.opportunity_id)
-        .where(m.ScanFind.scan_id.in_(scan_ids), _visible_find())
+        .where(m.ScanFind.scan_id.in_(scan_ids), visible_find())
         .group_by(m.ScanFind.scan_id)
     )
     return {scan_id: (found, new) for scan_id, found, new in rows.all()}
+
+
+def _looking_for(scan: m.Scan) -> str:
+    """The listing types in words, such as "grants and jobs"; empty when it names none."""
+    # Early scans stored the agents' default instruction as their focus.
+    written = scan.kind == m.SOURCES_KIND or scan.focus.startswith(
+        "Find open opportunities eligible"
+    )
+    return kinds_phrase(scan_kinds(scan.kinds, "" if written else scan.focus))
 
 
 def _scan_out(
@@ -300,6 +320,7 @@ def _scan_out(
         "categories": scan.categories or [],
         "focus": scan.focus,
         "kinds": scan.kinds or [],
+        "looking_for": _looking_for(scan),
         "sites": scan.sites or [],
         "kind": scan.kind,
         "status": scan.status,
@@ -315,15 +336,10 @@ def _scan_out(
     return out
 
 
-RUN_WINDOW = timedelta(seconds=5)
-
-
 def latest_run(tasks: list[m.ScanTask]) -> list[m.ScanTask]:
-    """The tasks queued together last: a retry or a steer starts a new run on the same scan."""
-    if not tasks:
-        return []
-    newest = max(t.created_at for t in tasks)
-    return [t for t in tasks if t.created_at >= newest - RUN_WINDOW]
+    """The tasks of the scan's newest run; each follow-up starts another."""
+    newest = max((t.run for t in tasks), default=0)
+    return [t for t in tasks if t.run == newest]
 
 
 def _timing(scan: m.Scan, tasks: list[m.ScanTask]) -> dict:
@@ -331,7 +347,14 @@ def _timing(scan: m.Scan, tasks: list[m.ScanTask]) -> dict:
     starts = [t.started_at or t.created_at for t in run]
     ends = [t.finished_at for t in run if t.finished_at]
     finished = max(ends) if ends and m.status_str(scan.status) != "running" else None
-    return {"started_at": min(starts) if starts else None, "finished_at": finished}
+    failed = m.status_str(scan.status) == "done" and any(
+        m.status_str(t.status) == "error" for t in run
+    )
+    return {
+        "started_at": min(starts) if starts else None,
+        "finished_at": finished,
+        "failed": failed,
+    }
 
 
 def aggregate_metrics(tasks) -> dict:
@@ -377,7 +400,14 @@ async def list_scans(session, user_id: str, limit: int = 50) -> list[dict]:
     tasks = (
         (
             await session.execute(
-                select(m.ScanTask).where(m.ScanTask.scan_id.in_([s.id for s in scans]))
+                select(m.ScanTask)
+                .where(m.ScanTask.scan_id.in_([s.id for s in scans]))
+                # Tens of kB a task, and the list shows none of it.
+                .options(
+                    defer(m.ScanTask.log),
+                    defer(m.ScanTask.messages_json),
+                    defer(m.ScanTask.final_text),
+                )
             )
         )
         .scalars()
@@ -408,31 +438,31 @@ def _web_url(url: str | None) -> tuple[str | None, str | None]:
     return None, None
 
 
-async def _scan_finds(session, scan: m.Scan) -> list[dict]:
-    earlier = aliased(m.ScanFind)
-    seen = (
-        select(1)
-        .select_from(earlier)
-        .join(m.Scan, m.Scan.id == earlier.scan_id)
-        .where(
-            m.Scan.user_id == scan.user_id,
-            earlier.opportunity_id == m.ScanFind.opportunity_id,
-            tuple_(earlier.found_at, earlier.scan_id)
-            < tuple_(m.ScanFind.found_at, m.ScanFind.scan_id),
+async def running_count(session, user_id: str) -> int:
+    return (
+        await session.scalar(
+            select(func.count())
+            .select_from(m.Scan)
+            .where(
+                m.Scan.user_id == user_id,
+                m.Scan.kind.in_(m.MEMBER_KINDS),
+                m.Scan.status == "running",
+            )
         )
-        .exists()
+        or 0
     )
+
+
+async def _scan_finds(session, scan: m.Scan) -> list[dict]:
     rows = await session.execute(
-        select(
-            Opportunity, m.ScanFind.source_url, m.ScanFind.created, seen.label("seen")
-        )
+        select(Opportunity, m.ScanFind.source_url)
         .join(m.ScanFind, m.ScanFind.opportunity_id == Opportunity.id)
-        .where(m.ScanFind.scan_id == scan.id, _visible_find())
-        .order_by(m.ScanFind.created.desc(), m.ScanFind.found_at, Opportunity.id)
+        .where(m.ScanFind.scan_id == scan.id, visible_find())
+        .order_by(m.ScanFind.found_at, Opportunity.id)
     )
     finds = []
-    for opportunity, found_url, created, already_seen in rows:
-        source_url, domain = _web_url(found_url if created else opportunity.source_url)
+    for opportunity, found_url in rows:
+        source_url, domain = _web_url(found_url)
         official_url, _ = _web_url(opportunity.link)
         finds.append(
             {
@@ -442,10 +472,9 @@ async def _scan_finds(session, scan: m.Scan) -> list[dict]:
                 "category": opportunity.category,
                 "kind": opportunity.kind,
                 "deadline_date": opportunity.deadline_date,
-                "source": "web" if created else "catalog",
-                "source_domain": domain if created else None,
+                "rolling": bool(opportunity.rolling),
+                "source_domain": domain,
                 "official_url": official_url or source_url,
-                "is_new": not already_seen,
                 "in_review": opportunity.status in ("in_review", "draft"),
             }
         )
@@ -518,9 +547,29 @@ async def prune_traces(session) -> int:
     return result.rowcount or 0
 
 
-async def scan_allowance(session, user_id: str) -> dict:
-    from datetime import timedelta
+async def runs_started(session, user_id: str, since) -> list:
+    """When the member's runs since then started, oldest first: new scans and follow-ups."""
+    scans = await session.scalars(
+        select(m.Scan.created_at).where(
+            m.Scan.user_id == user_id,
+            # Scheduled source checks and sweeps never use a member's quota.
+            m.Scan.kind == "member",
+            m.Scan.created_at > since,
+        )
+    )
+    followups = await session.scalars(
+        select(func.min(m.ScanTask.created_at))
+        .where(
+            m.ScanTask.user_id == user_id,
+            m.ScanTask.run > 0,
+            m.ScanTask.created_at > since,
+        )
+        .group_by(m.ScanTask.scan_id, m.ScanTask.run)
+    )
+    return sorted([*scans, *followups])
 
+
+async def scan_allowance(session, user_id: str) -> dict:
     from api.core.config import settings
     from api.editorial.service import get_settings
 
@@ -529,21 +578,7 @@ async def scan_allowance(session, user_id: str) -> dict:
     left, frees = {}, []
     for key, seconds in (("per_hour", 3600), ("per_day", 86400)):
         window = timedelta(seconds=seconds)
-        started = (
-            (
-                await session.execute(
-                    select(m.Scan.created_at)
-                    .where(
-                        m.Scan.user_id == user_id,
-                        m.Scan.kind == "member",
-                        m.Scan.created_at > now - window,
-                    )
-                    .order_by(m.Scan.created_at)
-                )
-            )
-            .scalars()
-            .all()
-        )
+        started = await runs_started(session, user_id, now - window)
         left[key] = max(0, limits[key] - len(started))
         if not left[key] and started and limits[key] > 0:
             # A slot frees when the scan that fills the limit leaves the window.

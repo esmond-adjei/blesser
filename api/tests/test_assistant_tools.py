@@ -170,7 +170,13 @@ def test_scan_proposals_check_sites_and_the_allowance(monkeypatch):
     monkeypatch.setattr(settings, "rate_limits_enabled", True)
     add(
         *[
-            Scan(user_id=user, region="Ghana", categories=["research"], status="done", kind="member")
+            Scan(
+                user_id=user,
+                region="Ghana",
+                categories=["research"],
+                status="done",
+                kind="member",
+            )
             for _ in range(3)
         ]
     )
@@ -189,7 +195,13 @@ def test_an_approved_scan_still_counts_against_the_limit(monkeypatch):
     monkeypatch.setattr(settings, "rate_limits_enabled", True)
     add(
         *[
-            Scan(user_id=user, region="Ghana", categories=["student"], status="done", kind="member")
+            Scan(
+                user_id=user,
+                region="Ghana",
+                categories=["student"],
+                status="done",
+                kind="member",
+            )
             for _ in range(3)
         ]
     )
@@ -200,7 +212,13 @@ def test_an_approved_scan_still_counts_against_the_limit(monkeypatch):
 def test_scan_finds_can_be_read_and_tracked_by_their_owner_only():
     user, other = member(), member()
     [scan_id] = add(
-        Scan(user_id=user, region="Ghana", categories=["startup"], status="done", kind="member")
+        Scan(
+            user_id=user,
+            region="Ghana",
+            categories=["startup"],
+            status="done",
+            kind="member",
+        )
     )
     [opp_id] = add(
         Opportunity(
@@ -643,11 +661,38 @@ def test_bulk_tools_reject_a_bad_item_before_any_approval_and_report_partial_fai
         user,
         "add_sources",
         items=[
-            {"url": "one.example", "category": "student"},
             {"url": "two.example", "category": "student"},
+            {"url": "three.example", "category": "student"},
         ],
     )
+    change(user, "add_source", url="three.example", category="student")
     applied = approve(user, "add_sources", again)
     assert applied.result["added"] == 1
     assert len(applied.result["failed"]) == 1
     assert "couldn't be added" in applied.receipt
+
+
+def test_source_proposals_are_refused_when_saved_repeated_or_over_the_limit(
+    monkeypatch,
+):
+    from api.core.config import settings
+
+    monkeypatch.setattr(settings, "member_sources_max", 2)
+    user = member()
+
+    def ask(*sites):
+        return propose(
+            user,
+            "add_sources",
+            items=[{"url": site, "category": "student"} for site in sites],
+        )
+
+    with pytest.raises(BadRequestError, match="listed twice"):
+        ask("one.example", "https://one.example/")
+    with pytest.raises(BadRequestError, match="room for 2 more"):
+        ask("one.example", "two.example", "three.example")
+    change(user, "add_source", url="one.example", category="student")
+    with pytest.raises(BadRequestError, match="already"):
+        propose(user, "add_source", url="one.example", category="student")
+    with pytest.raises(BadRequestError, match="room for 1 more"):
+        ask("two.example", "three.example")

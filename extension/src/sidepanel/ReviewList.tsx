@@ -23,7 +23,7 @@ const DOT: Record<RowStatus, string> = {
 }
 
 const wordCount = (text: string) => (text.trim() ? text.trim().split(/\s+/).length : 0)
-const message = (err: unknown) => (err instanceof Error ? err.message : "Something went wrong.")
+const message = (err: unknown) => (err instanceof Error ? err.message : "That didn't reach the page. Reload it and try again.")
 
 export function ReviewList({ review, tabId, stale }: { review: Review; tabId: number; stale: boolean }) {
   const groups = groupRows(review.rows)
@@ -272,19 +272,19 @@ function Editor({ row, busy, onSave, onCancel }: { row: ReviewRow; busy: boolean
           )}
         </Select>
       ) : kind === "multi" ? (
-        <fieldset id={id} className="max-h-48 space-y-1 overflow-y-auto rounded-sm border border-control-border bg-surface px-2.5 py-2">
+        <fieldset id={id} className="max-h-48 overflow-y-auto rounded-sm border border-control-border bg-surface px-2.5 py-2">
           <legend className="sr-only">{row.label}</legend>
           {row.field.options.map((o, i) => {
             const list = Array.isArray(draft) ? draft : []
             const checked = list.includes(o.value)
             return (
-              <label key={`${o.value}-${i}`} className="flex cursor-pointer items-center gap-2 text-footnote text-ink">
+              <label key={`${o.value}-${i}`} className="flex cursor-pointer items-center gap-2 py-0.5 text-footnote text-ink">
                 <input
                   type="checkbox"
                   ref={i === 0 ? focusRef : undefined}
                   checked={checked}
                   onChange={() => setDraft(checked ? list.filter((v) => v !== o.value) : [...list, o.value])}
-                  className="size-3.5 accent-forest"
+                  className="size-4 accent-forest"
                 />
                 {o.label || o.value}
               </label>

@@ -239,7 +239,7 @@ A member's scan is about that member's request: their focus note, category, regi
 2. When the member listed sites, the agent reads them next (`fetch_page`), follows links to opportunity pages and saves what fits. Sites must be public http(s) addresses: `scans.service.check_sites` runs the egress guard before the scan starts, and every fetch runs it again, redirects included. A site the crawl rejected earlier is still read when a member asks for it.
 3. Then it searches the web.
 
-Every listing a scan returns is a row in `scan_finds`, with `via` (`agent`, `crawler` or `catalog`) and `created` (new to the catalogue). A scan shows all of them, so a scan that finds six fitting listings that already exist shows six, not "added 0". The finished notification says "found N for you, M new to Blesser".
+Every listing a scan returns is a row in `scan_finds`, with `via` (`agent`, `crawler` or `catalog`) and `created` (new to the catalogue). A scan shows the ones it created, and the finished notification counts the same ones. Listings already in the catalogue are on the member's feed.
 
 New listings saved from a member's site whose host is not an enabled staff source wait in review (`in_review`, `review_reason = agent_find`) with an editor note naming the site. The member sees them in their scan marked "In review". The site's domain becomes a disabled source proposal, as for any agent save.
 

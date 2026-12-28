@@ -88,7 +88,7 @@ export default function People() {
           }
           description={
             "role" in change.patch
-              ? `${change.user.email} will become an ${change.patch.role}. This changes which tools and data they can access.`
+              ? `${change.user.email} will become ${change.patch.role === "admin" || change.patch.role === "editor" ? "an" : "a"} ${change.patch.role}. This changes which tools and data they can access.`
               : `${change.user.email} ${change.patch.disabled ? "will lose access and their active sessions will stop working" : "will be able to sign in again"}.`
           }
           label={
@@ -117,7 +117,7 @@ export default function People() {
                 <th>Person</th>
                 <th>Role</th>
                 <th>Account</th>
-                <th>Scans / 30 days</th>
+                <th>Scans in 30 days</th>
                 <th>Joined</th>
                 <th>Actions</th>
               </tr>
@@ -134,8 +134,9 @@ export default function People() {
                       <span className="subline">Your account</span>
                     )}
                   </td>
-                  <td>
+                  <td data-label="Role">
                     <Select
+                      className="role-select"
                       aria-label={`Role for ${person.email}`}
                       value={person.role}
                       disabled={update.isPending || person.id === actor?.id}
@@ -153,7 +154,7 @@ export default function People() {
                       ))}
                     </Select>
                   </td>
-                  <td>
+                  <td data-label="Account">
                     <div className="chip-stack">
                       <Chip tone={person.disabled ? "critical" : "forest"}>
                         {person.disabled ? "Disabled" : "Active"}
@@ -163,8 +164,12 @@ export default function People() {
                       )}
                     </div>
                   </td>
-                  <td>{person.scans_last_30_days}</td>
-                  <td>{formatDate(person.created_at)}</td>
+                  <td data-label="Scans, 30 days">
+                    {person.scans_last_30_days}
+                  </td>
+                  <td className="nowrap" data-label="Joined">
+                    {formatDate(person.created_at)}
+                  </td>
                   <td>
                     <Button
                       size="sm"

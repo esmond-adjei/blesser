@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Chip, Countdown, Field, Select } from "@blesser/ui";
-import { Plus, ArrowUpRight } from "lucide-react";
+import { ListFilter, Plus } from "lucide-react";
 import * as api from "../lib/api";
 import {
   Confirm,
@@ -42,6 +42,7 @@ export default function Opportunities({
     null,
   );
   const [history, setHistory] = useState<api.AuditEntry | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const tab = params.get("queue") === "agent" ? "agent" : "review";
   const offset = Math.max(0, Number(params.get("offset")) || 0);
   const id = params.get("id");
@@ -80,6 +81,15 @@ export default function Opportunities({
     enabled: !!id && id !== "new",
   });
   const items = list.data?.items ?? [];
+  const activeFilters = [
+    "status",
+    "audience",
+    "category",
+    "kind",
+    "source",
+    "sort",
+  ].filter((name) => params.get(name)).length;
+  const sameStatus = review && tab === "review";
   const selectionScope = JSON.stringify(query);
   useEffect(() => setSelected([]), [selectionScope, review]);
   useEffect(() => {
@@ -201,8 +211,8 @@ export default function Opportunities({
         title={review ? "Review queue" : "Opportunities"}
         description={
           review
-            ? "Check the source. Choose who sees the next good find."
-            : "Find, edit and publish every opportunity in the catalogue."
+            ? "Check each find against its source, then choose who can see it."
+            : "Find, edit and publish every opportunity in the catalog."
         }
         action={
           <Button
@@ -256,19 +266,12 @@ export default function Opportunities({
               ["review", "Needs review"],
               ["agent", "Recent agent finds"],
             ]}
-            aside={
-              <span className="text-footnote text-ink-secondary">
-                {tab === "agent"
-                  ? "Newest discoveries first"
-                  : "Waiting for an editorial decision"}
-              </span>
-            }
           />
           <div className="shortcut-legend" aria-label="Keyboard shortcuts">
             {[
               ["j / k", "Next / previous"],
-              ["p", "Approve public"],
-              ["m", "Approve members"],
+              ["p", "Approve to public"],
+              ["m", "Approve to members"],
               ["h", "Hide"],
               ["e", "Edit"],
             ].map(([key, label]) => (
@@ -279,7 +282,7 @@ export default function Opportunities({
           </div>
         </>
       )}
-      <div className="filters">
+      <div className="filters filters-fold" data-open={filtersOpen}>
         <Field
           label="Search"
           type="search"
@@ -287,6 +290,14 @@ export default function Opportunities({
           value={params.get("q") || ""}
           onChange={(e) => setFilter("q", e.target.value)}
         />
+        <Button
+          className="filters-toggle min-[641px]:hidden"
+          icon={<ListFilter />}
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen(!filtersOpen)}
+        >
+          {activeFilters ? `Filters, ${activeFilters} on` : "Filters"}
+        </Button>
         {!review && (
           <Field label="Status">
             <Select
@@ -381,7 +392,7 @@ export default function Opportunities({
       {confirmHide === "bulk" && (
         <Confirm
           title={`Hide ${selected.length} opportunities?`}
-          description="These listings will disappear from the public site and member catalogue. Existing tracked copies stay in applications."
+          description="These listings will disappear from the public site and member catalog. Existing tracked copies stay in applications."
           label="Hide opportunities"
           danger
           busy={bulk.isPending}
@@ -391,29 +402,44 @@ export default function Opportunities({
         />
       )}
       <MutationError error={bulk.error} />
-      <QueryState query={list} empty={!items.length}>
+      <QueryState
+        query={list}
+        empty={!items.length}
+        emptyTitle={
+          review && !params.get("q") && !activeFilters
+            ? "Nothing to review"
+            : undefined
+        }
+        emptyDescription={
+          review && !params.get("q") && !activeFilters
+            ? "New finds will show up here after the next scan."
+            : undefined
+        }
+      >
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
                 <th className="check-cell">
-                  <input
-                    type="checkbox"
-                    aria-label="Select this page"
-                    checked={
-                      items.length > 0 &&
-                      items.every((item) => selected.includes(item.id))
-                    }
-                    onChange={(e) =>
-                      setSelected(
-                        e.target.checked ? items.map((item) => item.id) : [],
-                      )
-                    }
-                  />
+                  <label className="check-target">
+                    <input
+                      type="checkbox"
+                      checked={
+                        items.length > 0 &&
+                        items.every((item) => selected.includes(item.id))
+                      }
+                      onChange={(e) =>
+                        setSelected(
+                          e.target.checked ? items.map((item) => item.id) : [],
+                        )
+                      }
+                    />
+                    <span className="check-text">Select this page</span>
+                  </label>
                 </th>
                 <th>Opportunity</th>
-                <th>Status / audience</th>
-                <th>Category / kind</th>
+                <th>{sameStatus ? "Audience" : "Status and audience"}</th>
+                <th>Category and kind</th>
                 <th>Deadline</th>
                 <th>Source</th>
                 <th>Updated</th>
@@ -425,19 +451,21 @@ export default function Opportunities({
                   key={item.id}
                   className={id === item.id ? "selected-row" : ""}
                 >
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${item.title}`}
-                      checked={selected.includes(item.id)}
-                      onChange={(e) =>
-                        setSelected((old) =>
-                          e.target.checked
-                            ? [...old, item.id]
-                            : old.filter((value) => value !== item.id),
-                        )
-                      }
-                    />
+                  <td className="check-cell">
+                    <label className="check-target">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${item.title}`}
+                        checked={selected.includes(item.id)}
+                        onChange={(e) =>
+                          setSelected((old) =>
+                            e.target.checked
+                              ? [...old, item.id]
+                              : old.filter((value) => value !== item.id),
+                          )
+                        }
+                      />
+                    </label>
                   </td>
                   <td className="title-cell">
                     <button
@@ -445,24 +473,27 @@ export default function Opportunities({
                       onClick={() => open(item.id)}
                     >
                       {item.title}
-                      <ArrowUpRight size={14} />
                     </button>
                     <span className="subline">{item.organization}</span>
-                    {review && item.review_reason && (
-                      <span className="subline">
-                        {item.review_reason.replaceAll("_", " ")}
-                      </span>
-                    )}
+                    {review &&
+                      item.review_reason &&
+                      item.review_reason !== "agent_find" && (
+                        <span className="subline">
+                          {item.review_reason.replaceAll("_", " ")}
+                        </span>
+                      )}
                   </td>
                   <td>
                     <div className="chip-stack">
-                      <StatusChip status={item.status} />
-                      {item.audience === "members" && (
+                      {!sameStatus && <StatusChip status={item.status} />}
+                      {item.audience === "members" ? (
                         <Chip tone="info">Members only</Chip>
+                      ) : (
+                        sameStatus && <Chip>Public</Chip>
                       )}
                     </div>
                   </td>
-                  <td>
+                  <td className="wide-only">
                     {item.category}
                     <span className="subline">
                       {item.kind.replaceAll("_", " ")}
@@ -476,8 +507,10 @@ export default function Opportunities({
                       label={item.deadline}
                     />
                   </td>
-                  <td>{item.source}</td>
-                  <td className="nowrap">{formatDate(item.updated_at)}</td>
+                  <td className="wide-only">{item.source}</td>
+                  <td className="nowrap wide-only">
+                    {formatDate(item.updated_at)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -551,8 +584,8 @@ export default function Opportunities({
                   <MutationError error={update.error} />
                   {confirmHide === "single" && (
                     <Confirm
-                      title="Hide this opportunity?"
-                      description="It will disappear from the public site and member catalogue. Existing tracked copies stay in applications."
+                      title={`Hide "${detail.data.title}"?`}
+                      description="It will disappear from the public site and member catalog. Existing tracked copies stay in applications."
                       label="Hide opportunity"
                       danger
                       busy={update.isPending}
@@ -580,10 +613,16 @@ export default function Opportunities({
                       Verified {formatDate(detail.data.verified_at)}. Source:{" "}
                       {detail.data.source}
                     </p>
-                    <pre className="source-excerpt">
-                      {detail.data.trace_excerpt ||
-                        "No agent excerpt was recorded. Check the original source before publishing."}
-                    </pre>
+                    {detail.data.trace_excerpt ? (
+                      <pre className="source-excerpt">
+                        {detail.data.trace_excerpt}
+                      </pre>
+                    ) : (
+                      <p>
+                        No agent excerpt was recorded. Check the original source
+                        before publishing.
+                      </p>
+                    )}
                   </section>
                   <dl className="detail-list">
                     {[

@@ -256,10 +256,9 @@ def test_scan_finds_keep_web_provenance_and_leave_out_catalogue_listings():
             "category": data["category"],
             "kind": data["kind"],
             "deadline_date": None,
-            "source": "web",
+            "rolling": False,
             "source_domain": "accraventures.example",
             "official_url": data["link"],
-            "is_new": True,
             "in_review": False,
         }
     ]
@@ -278,6 +277,13 @@ def test_save_respects_task_budget(monkeypatch):
 
 
 # --- public catalogue --------------------------------------------------------------
+
+
+def test_rolling_listing_with_a_date_sorts_after_dated_ones():
+    rolling = _add(title="Rolling Grant", rolling=True, deadline_date=_future(1))
+    dated = _add(title="Dated Grant", deadline_date=_future(20))
+    items = _client().get("/api/opportunities").json()["items"]
+    assert [i["id"] for i in items] == [dated, rolling]
 
 
 def test_public_list_filters_and_hides_unpublished_and_closed():

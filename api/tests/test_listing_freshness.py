@@ -836,6 +836,49 @@ def test_freshness_settings_round_trip():
     )
 
 
+def _reverify_save(id, title, organization):
+    from api.agent.tools import ToolContext
+    from api.opportunities.tools import handle_save_opportunity, record_fetch
+
+    async def save():
+        async with SessionLocal() as session:
+            ctx = ToolContext(session=session, run=None)
+            ctx.reverify_id = id
+            record_fetch(ctx, URL, "Seed Grant is open to Ghanaian founders.")
+            return await handle_save_opportunity(
+                {
+                    "title": title,
+                    "organization": organization,
+                    "category": "startup",
+                    "source_url": URL,
+                },
+                ctx,
+            )
+
+    return run(save())
+
+
+def test_reverify_accepts_the_funder_named_another_way():
+    id = add(organization="Visa (Africa)", source_url=URL)
+    saved = _reverify_save(id, "Seed Grant", "Visa")
+    assert "error" not in saved
+    assert read(id).verified_at is not None
+    assert read(id).organization == "Visa (Africa)"
+
+
+def test_reverify_refuses_another_title_and_names_the_right_one():
+    id = add(source_url=URL)
+    refused = _reverify_save(id, "Growth Grant", "Accra Fund")
+    assert '"Seed Grant"' in refused["error"]
+
+
+def test_reverify_repairs_an_outdated_key():
+    id = add(source_url=URL, dedupe_key="accra fund|the seed grant 2027")
+    assert "error" not in _reverify_save(id, "Seed Grant", "Accra Fund")
+    assert read(id).dedupe_key == dedupe.dedupe_key("Accra Fund", "Seed Grant")
+    assert read(id).verified_at is not None
+
+
 def test_scheduled_agent_check_reopens_a_new_cycle_end_to_end(monkeypatch):
     from api import web
     from api.agent import orchestrator

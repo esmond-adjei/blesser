@@ -104,6 +104,7 @@ function Shell() {
           variant="quiet"
           icon={<Menu />}
           aria-label="Open navigation"
+          title="Open navigation"
           aria-expanded={menuOpen}
           aria-controls="admin-sidebar"
           onClick={() => setMenuOpen(true)}
@@ -126,6 +127,7 @@ function Shell() {
             size="sm"
             icon={<X />}
             aria-label="Close navigation"
+            title="Close navigation"
             onClick={() => setMenuOpen(false)}
           />
         </div>
@@ -155,7 +157,7 @@ function Shell() {
             {initials(name)}
           </span>
           <span className="sidebar-user-text">
-            <strong>{name}</strong>
+            <strong title={name}>{name}</strong>
             <span>{user?.role === "admin" ? "Admin" : "Editor"}</span>
           </span>
           <Button

@@ -44,7 +44,7 @@ export default function SignIn() {
           Thoughtfully published.
         </h1>
         <p>
-          Review discoveries, curate the catalogue and help the right
+          Review discoveries, curate the catalog and help the right
           opportunities reach people.
         </p>
         <span className="signin-sun" aria-hidden="true" />

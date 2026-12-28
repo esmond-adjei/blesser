@@ -25,7 +25,7 @@ from api.opportunities.page_content import normalized_url
 from api.scans import models as m
 from api.scans.service import check_sites, start_scan
 
-SOURCES_KIND = "sources"
+SOURCES_KIND = m.SOURCES_KIND
 CHECK_NOW_COOLDOWN = timedelta(hours=1)
 
 

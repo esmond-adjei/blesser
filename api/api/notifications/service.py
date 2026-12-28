@@ -8,9 +8,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from api.core.exceptions import NotFoundError
 from api.core.ids import new_id
 from api.core.time import utcnow_naive
 from api.notifications import models as notification_models
@@ -215,14 +216,23 @@ def _inbox(user_id: str):
     )
 
 
-async def list_inbox(session, user_id: str, limit: int = 30) -> dict:
+async def list_inbox(
+    session, user_id: str, limit: int = 30, before: str | None = None
+) -> dict:
+    table = notification_models.Notification
+    page = select(table).where(*_inbox(user_id))
+    if before is not None:
+        # Looked up without the inbox filter, so a deleted entry still marks the place.
+        mark = await session.get(table, before)
+        if mark is None or mark.user_id != user_id:
+            raise NotFoundError("Notification not found")
+        page = page.where(
+            tuple_(table.created_at, table.id) < tuple_(mark.created_at, mark.id)
+        )
     rows = (
         (
             await session.execute(
-                select(notification_models.Notification)
-                .where(*_inbox(user_id))
-                .order_by(notification_models.Notification.created_at.desc())
-                .limit(limit)
+                page.order_by(table.created_at.desc(), table.id.desc()).limit(limit + 1)
             )
         )
         .scalars()
@@ -237,8 +247,9 @@ async def list_inbox(session, user_id: str, limit: int = 30) -> dict:
     ).scalar() or 0
     prefs = await get_prefs(session, user_id)
     return {
-        "items": [to_out(r) for r in rows],
+        "items": [to_out(r) for r in rows[:limit]],
         "unread": unread,
+        "more": len(rows) > limit,
         "timezone": prefs.timezone if prefs else None,
     }
 
@@ -261,16 +272,33 @@ async def dismiss(
     user_id: str,
     notification_id: str | None = None,
     notification_ids: list[str] | None = None,
-) -> int:
-    """Remove one, some, or all inbox entries without losing delivery or dedupe history."""
+) -> list[str]:
+    """Remove one, some, or all inbox entries without losing delivery or dedupe history. Returns their ids, for undo."""
     if notification_ids is not None and not notification_ids:
-        return 0
+        return []
     stmt = update(notification_models.Notification).where(*_inbox(user_id))
     if notification_id is not None:
         stmt = stmt.where(notification_models.Notification.id == notification_id)
     elif notification_ids is not None:
         stmt = stmt.where(notification_models.Notification.id.in_(notification_ids))
-    result = await session.execute(stmt.values(in_inbox=False))
+    removed = await session.scalars(
+        stmt.values(in_inbox=False).returning(notification_models.Notification.id)
+    )
+    ids = list(removed)
+    await session.commit()
+    return ids
+
+
+async def restore(session, user_id: str, notification_ids: list[str]) -> int:
+    """Undo a dismiss."""
+    result = await session.execute(
+        update(notification_models.Notification)
+        .where(
+            notification_models.Notification.user_id == user_id,
+            notification_models.Notification.id.in_(notification_ids),
+        )
+        .values(in_inbox=True)
+    )
     await session.commit()
     return result.rowcount or 0
 

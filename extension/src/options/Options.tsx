@@ -7,8 +7,13 @@ export function Options() {
   const [form, setForm] = React.useState<Settings | null>(null)
   const [note, setNote] = React.useState<{ tone: "ok" | "error"; text: string } | null>(null)
 
+  const [loadFailed, setLoadFailed] = React.useState(false)
+
   React.useEffect(() => {
-    void send<Status>({ type: "status" }).then((s) => setForm(s.settings))
+    void send<Status>({ type: "status" }).then(
+      (s) => setForm(s.settings),
+      () => setLoadFailed(true),
+    )
   }, [])
 
   const save = async (next: Settings) => {
@@ -63,6 +68,8 @@ export function Options() {
             <Button size="sm" variant="brand" type="submit">Save</Button>
           </div>
         </form>
+      ) : loadFailed ? (
+        <p role="alert" className="text-callout text-critical">Your settings didn't load. Reload this page to try again.</p>
       ) : null}
       <section className="space-y-2 text-callout text-ink-secondary">
         <h2 className="text-callout font-semibold text-ink">What the extension does</h2>

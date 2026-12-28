@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Chip, Field, Textarea } from "@blesser/ui";
 import * as api from "../lib/api";
-import { ScanTrace } from "../components/ScanTrace";
+import { titleCase } from "../lib/scanTrace";
+import { AUDIENCE, ScanTrace } from "../components/ScanTrace";
 import {
   MutationError,
   PageHeader,
@@ -35,7 +36,12 @@ export default function Scans() {
           </Button>
         }
       />
-      <QueryState query={scans} empty={!scans.data?.length}>
+      <QueryState
+        query={scans}
+        empty={!scans.data?.length}
+        emptyTitle="No scans yet"
+        emptyDescription="Start one to look for new opportunities."
+      >
         <div className="table-wrap">
           <table>
             <thead>
@@ -45,28 +51,36 @@ export default function Scans() {
                 <th>Status</th>
                 <th>Started</th>
                 <th>Added</th>
-                <th />
+                <th>
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {scans.data?.map((scan) => (
                 <tr key={scan.id}>
-                  <td>
-                    <strong>{scan.categories.join(", ")}</strong>
+                  <td className="title-cell">
+                    <strong>
+                      {scan.categories.map((c) => AUDIENCE[c] ?? c).join(", ")}
+                    </strong>
                     <span className="subline">
                       {scan.region}
-                      {scan.focus ? ` / ${scan.focus}` : ""}
+                      {scan.focus ? `, ${scan.focus}` : ""}
                     </span>
                   </td>
-                  <td>{scan.owner_email || "Owner not provided"}</td>
-                  <td>
+                  <td data-label="Owner">
+                    {scan.owner_email || "Owner not provided"}
+                  </td>
+                  <td data-label="Status">
                     <Chip
                       tone={
                         scan.status === "running"
                           ? "sun"
                           : scan.status === "done"
                             ? "forest"
-                            : "neutral"
+                            : scan.status === "failed"
+                              ? "critical"
+                              : "neutral"
                       }
                     >
                       {scan.status === "done"
@@ -75,11 +89,13 @@ export default function Scans() {
                           ? "Running"
                           : scan.status === "cancelled"
                             ? "Stopped"
-                            : scan.status}
+                            : titleCase(scan.status)}
                     </Chip>
                   </td>
-                  <td>{formatDate(scan.created_at)}</td>
-                  <td>{scan.opportunities_added}</td>
+                  <td className="nowrap" data-label="Started">
+                    {formatDate(scan.created_at)}
+                  </td>
+                  <td data-label="Added">{scan.opportunities_added}</td>
                   <td>
                     <Button size="sm" onClick={() => setSelected(scan)}>
                       View trace

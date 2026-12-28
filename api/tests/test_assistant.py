@@ -753,9 +753,29 @@ def test_each_message_has_a_limit_of_approval_cards(monkeypatch):
             )
         )
         assert not any(e["event"] == "confirm_required" for e in events)
-        assert "add_todo" not in {tool["name"] for tool in calls[1]["tools"]}
-        assert "limit of approval cards" in calls[1]["system"]
         assert _last_tool_results(calls[2])[-1]["code"] == "tool_unavailable"
+        assert "add_todo" not in {tool["name"] for tool in calls[2]["tools"]}
+        assert "limit of approval cards" in calls[2]["system"]
+        assert events[-2]["message"]["can_continue"] is True
+
+
+def test_continue_stays_hidden_when_the_last_card_finished_the_work(monkeypatch):
+    monkeypatch.setattr(service, "MAX_CARDS", 1)
+    _model(
+        monkeypatch,
+        _tool("add_todo", title=f"Only {new_id()}"),
+        LLMResponse(text="Added it."),
+    )
+    with TestClient(app) as client:
+        path = _chat(client)
+        events = _events(client.post(f"{path}/chat", json={"content": "Add one."}))
+        pending = next(e["call"] for e in events if e["event"] == "confirm_required")
+        events = _events(
+            client.post(
+                f"{path}/confirm", json={"call_id": pending["id"], "approved": True}
+            )
+        )
+        assert events[-2]["message"]["can_continue"] is False
 
 
 def test_a_used_up_scan_allowance_shows_a_card_with_the_next_free_time(monkeypatch):

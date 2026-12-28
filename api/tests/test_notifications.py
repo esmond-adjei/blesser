@@ -647,6 +647,40 @@ def test_daily_digest_lists_unread_once_a_day():
     assert "notifications/unsubscribe?token=" in mails[0].text
 
 
+def test_older_pages_delete_and_restore():
+    client = TestClient(app)
+    client.delete("/api/notifications")
+    for i in range(35):
+        _notify(TEST_USER_ID, f"page-{i}-{uuid.uuid4().hex}")
+    first = client.get("/api/notifications").json()
+    assert len(first["items"]) == 30 and first["more"] is True
+    last = first["items"][-1]["id"]
+    older = client.get("/api/notifications", params={"before": last}).json()
+    assert len(older["items"]) == 5 and older["more"] is False
+    ids = [n["id"] for n in first["items"] + older["items"]]
+    assert len(set(ids)) == 35
+
+    gone = client.delete("/api/notifications", params={"ids": [last, ids[0]]}).json()
+    assert sorted(gone["ids"]) == sorted([last, ids[0]])
+    # A deleted entry still marks its place.
+    assert client.get("/api/notifications", params={"before": last}).json() == older | {"unread": 33}
+    assert client.post("/api/notifications/restore", json={"ids": gone["ids"]}).json() == {"restored": 2}
+    assert [n["id"] for n in client.get("/api/notifications").json()["items"]] == ids[:30]
+
+    cleared = client.delete("/api/notifications").json()
+    assert sorted(cleared["ids"]) == sorted(ids)
+    assert client.get("/api/notifications").json()["items"] == []
+
+
+def test_restore_and_paging_ignore_other_accounts():
+    client = TestClient(app)
+    other = _new_user()
+    _notify(other, "theirs")
+    theirs = _rows(other)[0].id
+    assert client.post("/api/notifications/restore", json={"ids": [theirs]}).json() == {"restored": 0}
+    assert client.get("/api/notifications", params={"before": theirs}).status_code == 404
+
+
 def test_inbox_counts_for_the_shared_test_user():
     client = TestClient(app)
     _notify(TEST_USER_ID, f"shared-{uuid.uuid4().hex}", kind="scan_attention")
@@ -725,10 +759,10 @@ def test_delete_notification_is_scoped_idempotent_and_preserves_delivery(monkeyp
         ),
     )
     client = TestClient(app)
-    assert client.delete(f"/api/notifications/{other.id}").json() == {"removed": 0}
-    assert client.delete(f"/api/notifications/{own.id}").json() == {"removed": 1}
-    assert client.delete(f"/api/notifications/{own.id}").json() == {"removed": 0}
-    assert client.delete("/api/notifications/does-not-exist").json() == {"removed": 0}
+    assert client.delete(f"/api/notifications/{other.id}").json() == {"removed": 0, "ids": []}
+    assert client.delete(f"/api/notifications/{own.id}").json() == {"removed": 1, "ids": [own.id]}
+    assert client.delete(f"/api/notifications/{own.id}").json() == {"removed": 0, "ids": []}
+    assert client.delete("/api/notifications/does-not-exist").json() == {"removed": 0, "ids": []}
     inbox = client.get("/api/notifications").json()
     assert inbox["items"] == []
     assert inbox["unread"] == 0
@@ -762,12 +796,13 @@ def test_delete_selected_notifications_is_scoped_and_ignores_unknown_ids(monkeyp
         "/api/notifications",
         params={"ids": [own["remove-a"].id, own["remove-b"].id, other.id]},
     )
-    assert response.json() == {"removed": 2}
+    assert response.json()["removed"] == 2
     inbox = client.get("/api/notifications").json()
     assert [item["id"] for item in inbox["items"]] == [own["keep"].id]
     assert _rows(bob)[0].in_inbox is True
     assert client.delete("/api/notifications", params={"ids": "missing"}).json() == {
-        "removed": 0
+        "removed": 0,
+        "ids": [],
     }
     assert len(client.get("/api/notifications").json()["items"]) == 1
 
@@ -795,8 +830,8 @@ def test_clear_notifications_includes_older_read_and_unread_entries(monkeypatch)
     assert before["unread"] == 31
     response = client.delete("/api/notifications")
     assert response.status_code == 200
-    assert response.json() == {"removed": 32}
-    assert client.delete("/api/notifications").json() == {"removed": 0}
+    assert response.json()["removed"] == 32
+    assert client.delete("/api/notifications").json() == {"removed": 0, "ids": []}
     after = client.get("/api/notifications").json()
     assert after["items"] == []
     assert after["unread"] == 0

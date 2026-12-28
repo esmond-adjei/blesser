@@ -1,4 +1,5 @@
-FROM node:26-alpine AS builder
+# Static output, so it builds once on the runner's own architecture.
+FROM --platform=$BUILDPLATFORM node:26-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY design-system/package.json design-system/

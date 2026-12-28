@@ -224,6 +224,7 @@ async def list_public(
     else:
         # Soonest real deadline first; rolling and undated after them.
         stmt = stmt.order_by(
+            m.Opportunity.rolling.asc(),
             m.Opportunity.deadline_date.asc().nulls_last(),
             m.Opportunity.created_at.desc(),
             m.Opportunity.id,

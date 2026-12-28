@@ -28,11 +28,12 @@ router = APIRouter(tags=["notifications"])
 
 @router.get("/notifications", response_model=notification_schemas.InboxOut)
 async def list_notifications(
+    before: str | None = Query(default=None, description="Entries older than this one."),
     session: AsyncSession = Depends(get_session),
     current: auth_schemas.UserOut = Depends(get_current_user),
 ):
-    """The inbox: newest 30 plus the unread count. The web app polls this."""
-    return await notification_service.list_inbox(session, current.id)
+    """The inbox, 30 at a time, plus the unread count. The web app polls the newest page."""
+    return await notification_service.list_inbox(session, current.id, before=before)
 
 
 @router.post("/notifications/read-all")
@@ -41,6 +42,16 @@ async def read_all(
     current: auth_schemas.UserOut = Depends(get_current_user),
 ):
     return {"marked": await notification_service.mark_read(session, current.id)}
+
+
+@router.post("/notifications/restore")
+async def restore_notifications(
+    req: notification_schemas.RestoreIn,
+    session: AsyncSession = Depends(get_session),
+    current: auth_schemas.UserOut = Depends(get_current_user),
+):
+    """Put deleted entries back in the inbox."""
+    return {"restored": await notification_service.restore(session, current.id, req.ids)}
 
 
 @router.post("/notifications/{notification_id}/read")
@@ -250,11 +261,10 @@ async def clear_notifications(
     current: auth_schemas.UserOut = Depends(get_current_user),
 ):
     """Clear the whole account inbox, or only the entries named by `ids`."""
-    return {
-        "removed": await notification_service.dismiss(
-            session, current.id, notification_ids=ids
-        )
-    }
+    removed = await notification_service.dismiss(
+        session, current.id, notification_ids=ids
+    )
+    return {"removed": len(removed), "ids": removed}
 
 
 @router.delete("/notifications/{notification_id}")
@@ -263,6 +273,5 @@ async def delete_notification(
     session: AsyncSession = Depends(get_session),
     current: auth_schemas.UserOut = Depends(get_current_user),
 ):
-    return {
-        "removed": await notification_service.dismiss(session, current.id, notification_id)
-    }
+    removed = await notification_service.dismiss(session, current.id, notification_id)
+    return {"removed": len(removed), "ids": removed}

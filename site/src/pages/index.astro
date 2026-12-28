@@ -17,8 +17,8 @@ import FeatureSplit from "../components/FeatureSplit.astro"
 import Illustration from "../components/Illustration.astro"
 import ApiErrorSection from "../components/ApiError.astro"
 import { ApiError, api, settle, type Announcement } from "../lib/api"
-import { STATIC_BUILD, loginUrl, registerUrl, siteUrl, withBase } from "../lib/config"
-import { plural } from "../lib/format"
+import { STATIC_BUILD, registerUrl, siteUrl, withBase } from "../lib/config"
+import { isClosed } from "../lib/format"
 import { wholeRows } from "../lib/listing"
 import { organizationLd } from "../lib/seo"
 
@@ -42,9 +42,10 @@ const isActive = (a: Announcement | null | undefined): a is Announcement =>
 const announcement = isActive(content?.announcement) ? content.announcement : null
 
 // Closing soon skips what Featured already shows.
-const featured = failed ? [] : siteData.featured.slice(0, Math.max(wholeRows(siteData.featured.length, 3), wholeRows(siteData.featured.length, 4)))
+const openFeatured = failed ? [] : siteData.featured.filter((o) => !isClosed(o))
+const featured = openFeatured.slice(0, Math.max(wholeRows(openFeatured.length, 3), wholeRows(openFeatured.length, 4)))
 const featuredIds = new Set(featured.map((o) => o.id))
-const closingSoon = failed ? [] : siteData.closing_soon.filter((o) => !featuredIds.has(o.id))
+const closingSoon = failed ? [] : siteData.closing_soon.filter((o) => !isClosed(o) && !featuredIds.has(o.id))
 const publicCollections = collections instanceof ApiError ? [] : collections.filter((c) => c.items.length > 0)
 const recentOrgs =
   recent instanceof ApiError ? [] : [...new Set(recent.items.map((o) => o.organization.trim()).filter(Boolean))]
@@ -76,7 +77,6 @@ const steps = [
   { title: "Track", body: "Save an opportunity and watch its deadline count down." },
   { title: "Plan", body: "Turn requirements into a checklist: transcripts, references, a budget." },
   { title: "Sync", body: "Send deadlines to your calendar and get reminded before they close." },
-  { title: "Find more", body: "Members see new finds from our discovery agent first." },
 ]
 ---
 
@@ -113,12 +113,7 @@ const steps = [
           </div>
           <p class="m-0 mt-4 text-footnote text-on-forest/75">Free to browse. An account lets you track deadlines and plan each application.</p>
         </div>
-        <div class="relative">
-          <Illustration full={hero} small={hero768} eager />
-          <span aria-hidden="true" class="absolute -bottom-4 -left-4 hidden rounded-full bg-surface p-1 shadow-elevation-2 md:block">
-            <Countdown daysLeft={12} />
-          </span>
-        </div>
+        <Illustration full={hero} small={hero768} eager />
       </div>
 
       {
@@ -149,7 +144,7 @@ const steps = [
         <Panel
           id="featured"
           title="Picked by our editors"
-          description="Open opportunities our team has checked against the official page this week."
+          description="Not sure where to start? These are open now, and worth a look first."
           link={{ href: withBase("/opportunities"), label: "See all opportunities" }}
         >
           <CardGrid items={featured} rows />
@@ -245,11 +240,9 @@ const steps = [
       </span>
     </Fragment>
     <p class="m-0">
-      Our discovery agent searches funders' and universities' pages on a regular schedule. Members see what it finds first, before our editors
-      bring it to this site, and can follow each application from saved to submitted.
+      Want to hear about opportunities early? Members see new finds before they reach this site, and can follow each application from saved to
+      submitted.
     </p>
-    <a slot="cta" href={registerUrl()} class={buttonVariants({ variant: "brand", size: "lg" })}>Create account</a>
-    <a slot="cta" href={loginUrl()} class="px-2 font-semibold text-ink underline">Sign in</a>
   </FeatureSplit>
 
   {
@@ -279,9 +272,6 @@ const steps = [
                     </a>
                   </h3>
                   {c.intro && <p class="m-0 line-clamp-3 text-callout text-ink-secondary">{c.intro}</p>}
-                  <span aria-hidden="true" class="mt-auto inline-flex items-center gap-2 border-t border-separator pt-3 text-callout font-semibold text-ink group-hover:underline">
-                    View {plural(c.items.length, "opportunity", "opportunities")}
-                  </span>
                 </div>
               </article>
             </li>
@@ -294,13 +284,13 @@ const steps = [
   <section aria-labelledby="join" class="site-container pt-16 md:pt-20">
     <div class="grid items-center gap-10 md:grid-cols-2 lg:gap-16">
       <div>
-        <h2 id="join" class="m-0 type-title-1 text-ink md:type-hero">Keep every deadline in view</h2>
+        <h2 id="join" class="m-0 type-title-1 text-ink md:type-hero">Ready to start tracking?</h2>
         <p class="m-0 mt-4 max-w-[44ch] text-lg leading-7 text-ink-secondary">
           Track opportunities, plan what each application needs and get reminded before anything closes.
         </p>
         <div class="mt-8 flex flex-wrap items-center gap-4">
           <a href={registerUrl()} class={buttonVariants({ variant: "primary", size: "lg" })}>Create account</a>
-          <span class="text-callout text-ink-secondary">It's free, and takes a minute</span>
+          <span class="text-callout text-ink-secondary">It's free</span>
         </div>
       </div>
       <div class="relative">

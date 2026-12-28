@@ -2,7 +2,7 @@
 
 import asyncio
 
-from sqlalchemy import pool
+from sqlalchemy import pool, text
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 import api.models as _models  # noqa: F401 - register every table on Base.metadata
@@ -34,6 +34,10 @@ def run_migrations_offline() -> None:
 def do_run_migrations(connection) -> None:
     context.configure(connection=connection, target_metadata=target_metadata)
     with context.begin_transaction():
+        # Two processes booting together: the second waits, then finds nothing to do.
+        connection.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext('blesser-migrations'))")
+        )
         context.run_migrations()
 
 

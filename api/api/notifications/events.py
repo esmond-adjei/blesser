@@ -22,7 +22,7 @@ async def scan_finished(session, scan: scan_models.Scan) -> bool:
             .where(scan_models.ScanTask.scan_id == scan.id)
         )
     ).scalar() or 0
-    found, added = (await find_counts(session, [scan.id])).get(scan.id, (0, 0))
+    found, _ = (await find_counts(session, [scan.id])).get(scan.id, (0, 0))
     if scan.kind == "sources" and found == 0:
         # A scheduled check of the member's sources that found nothing is not news.
         return False
@@ -49,21 +49,18 @@ async def scan_finished(session, scan: scan_models.Scan) -> bool:
         user_id=scan.user_id,
         kind="scan_finished",
         title="Scan finished",
-        body=scan_summary(scan.region, found, added),
+        body=scan_summary(scan.region, found),
         link=f"/scans/{scan.id}",
         entity_id=scan.id,
         dedupe_key=f"scan:{scan.id}:done:{tasks}",
     )
 
 
-def scan_summary(region: str, found: int, added: int) -> str:
+def scan_summary(region: str, found: int) -> str:
     if found == 0:
         return f"Your opportunity scan in {region} didn't find anything that fits yet."
     noun = "opportunity" if found == 1 else "opportunities"
-    return (
-        f"Your opportunity scan in {region} found {found} {noun} for you, "
-        f"{added} new to Blesser."
-    )
+    return f"Your opportunity scan in {region} found {found} new {noun} for you."
 
 
 async def scan_attention(session, scan: scan_models.Scan) -> bool:

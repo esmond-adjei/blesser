@@ -83,6 +83,8 @@ Only `status = published AND audience = public`, plus `archived` rows by slug (w
 
 Every member route that exists today under `/api/*` moves here unchanged (`/api/app/auth/...`, `/api/app/applications`, `/api/app/todos`, `/api/app/scans` (with weekly repeats under `/api/app/scans/schedules` and `POST /api/app/scans/{id}/repeat`, see [opportunities.md](opportunities.md#scheduled-scans)), `/api/app/notifications`, `/api/app/calendar/...`). The old `/api/*` paths stay mounted as aliases for one release.
 
+The inbox: `GET /api/app/notifications?before={id}` returns 30 entries older than that one, with `more` when others follow. Both `DELETE` routes return the `ids` they removed, and `POST /api/app/notifications/restore` with `{ids}` puts them back. A scan has `failed: true` when it finished but a task in its latest run hit an error.
+
 Changes:
 
 - `GET /api/app/opportunities` and `GET /api/app/opportunities/{id_or_slug}` return `MemberOpportunity`: published rows of either audience. New query param `new=true` (last 7 days) and `audience=members|public`. `sort=for_you` orders by the member's match profile and fills `match_score` and `match_terms`; `sort=relevance` ranks search words by match quality.
@@ -113,7 +115,7 @@ These routes exist only under `/api/app` and never expose another member's kit. 
 | `GET /documents/{id}/preview` | | Owner-only. `200 image/webp` thumbnail, `200 application/json` excerpt (`{type: "text", paragraphs}` or `{type: "table", rows}`), `204` when the file has no preview, `503` when building it timed out. `private, max-age=86400` |
 | `GET /documents/usage` | | `{used_bytes: number, limit_bytes: number}` |
 | `GET /answers` | `q`, `project_id` optional | `Answer[]`; literal substring search of question and answer, newest first |
-| `POST /answers` | `{question, answer, tags?, project_id?}` | `201 Answer` |
+| `POST /answers` | `{question?, answer?, tags?, project_id?}`; one of the two texts is required, and either alone is a draft that autofill skips | `201 Answer` |
 | `PUT /answers/{id}` | Same fields, full replacement | `Answer` |
 | `DELETE /answers/{id}` | | `204` |
 
@@ -321,7 +323,7 @@ type ScanMetrics = {
 
 `saved` counts new opportunities, including new finds held in review. `extracted` counts valid extraction responses, including decisions not to save. `model_calls` includes logical provider attempts and agent turns; SDK-level transport retries are not separately counted. Tokens use provider-reported totals. Scan duration sums task durations, including crawler and extraction work, so parallel tasks overlap. A scan with no stored metrics has zero aggregate counters. A standalone scheduled crawl updates source yield counters rather than inventing a scan owner.
 
-`triaged_out` records deterministic reasons such as `url_duplicate`, `dedupe_key`, `content_duplicate`, `deadline_passed`, `navigation`, `empty_page`, `listing_expanded` and `fetch_failed:*`. Post-extraction decisions include `not_relevant`, `region_excluded`, `category_deferred`, `source_mismatch`, `grounding` and `invalid_extraction`. Fetch failures stay queued with a delay. Regional exclusions stay queued for other regions. Agent rejections with `scope:<region>:<category>:` reasons suppress only that scope; confirmed past deadlines can be global closed outcomes.
+`triaged_out` records deterministic reasons such as `url_duplicate`, `dedupe_key`, `content_duplicate`, `deadline_passed`, `navigation`, `empty_page`, `listing_expanded` and `fetch_failed:*`. Post-extraction decisions include `not_relevant`, `region_excluded`, `category_deferred`, `source_mismatch`, `grounding` and `invalid_extraction`. Fetch failures stay queued with a delay. Regional exclusions stay queued for other regions. A link whose wording limits it to another country's people is marked `region_guess` without being read, and that region tries it again after 7 days. Agent rejections with `scope:<region>:<category>:` reasons suppress only that scope; confirmed past deadlines can be global closed outcomes.
 
 ```ts
 type SourceInput = {

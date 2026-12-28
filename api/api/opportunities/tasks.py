@@ -381,7 +381,8 @@ async def run_reverify_opportunity(
     )
     result = await run_agent_task(
         DISCOVER_OPPORTUNITIES_SYSTEM_PROMPT,
-        f"Re-verify only {row.title} by {row.organization}. Read {row.source_url or row.link}. Save only this opportunity if the source still confirms it.{cycle}"
+        f'Re-verify only "{row.title}" by "{row.organization}", and save it under exactly'
+        f" those names. Read {row.source_url or row.link}. Save only this opportunity if the source still confirms it.{cycle}"
         " If neither the official page nor the application page it links to can be read,"
         " stop and say so: not saving is a valid answer, and search engines, proxies and"
         f" archives are not sources. Today: {opp_service.today().isoformat()}.",

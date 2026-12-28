@@ -41,10 +41,7 @@ const description = teaser
       <section class="site-container pt-6 pb-12 sm:pt-10">
         <div class="mx-auto grid max-w-[1080px] items-center gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:gap-14">
           <div class="min-w-0">
-            <p class="m-0 text-callout font-semibold text-ink-secondary">
-              {card.closed ? "Shared with you, now closed" : "Shared with you on Blesser"}
-            </p>
-            <h1 class="m-0 mt-2 type-title-1 text-balance text-ink">{teaser.title}</h1>
+            <h1 class="m-0 type-title-1 break-words text-balance text-ink">{teaser.title}</h1>
             {teaser.organization && <p class="m-0 mt-3 text-body text-ink-secondary">Offered by {teaser.organization}</p>}
             {teaser.benefits && <p class="m-0 mt-5 max-w-reading text-body leading-7 font-semibold text-ink">{teaser.benefits}</p>}
             {card.deadline && <p class="m-0 mt-3 text-callout text-ink">{card.deadline}</p>}
@@ -65,7 +62,7 @@ const description = teaser
                 </p>
                 <div class="mt-4 flex flex-wrap gap-2">
                   <a href={registerUrl(teaser.slug)} class={buttonVariants({ variant: "primary", size: "lg" })}>
-                    Create a free account
+                    Create account
                   </a>
                   <a href={loginUrl()} class={cn(buttonVariants({ variant: "quiet", size: "lg" }))}>
                     Sign in

@@ -18,7 +18,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-blesser}
       POSTGRES_DB: ${POSTGRES_DB:-blesser}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -71,7 +71,8 @@ services:
     volumes:
       - applicant_uploads:/app/uploads
     depends_on:
-      db:
+      # The API applies migrations before it reports healthy.
+      api:
         condition: service_healthy
     command: ["python", "-m", "api.worker", "--concurrency", "${WORKER_CONCURRENCY:-4}"]
 

@@ -442,13 +442,25 @@ def test_answers_crud_search_word_count_and_literal_wildcards(kit):
 @pytest.mark.parametrize(
     "body",
     [
-        {"question": "", "answer": "x"},
-        {"question": "x", "answer": ""},
+        {"question": "", "answer": ""},
+        {"question": " ", "answer": "\n"},
         {"question": "x", "answer": "x", "tags": ["x"] * 31},
     ],
 )
 def test_answer_validation(kit, body):
     assert kit[0].post("/api/app/answers", json=body).status_code == 422
+
+
+@pytest.mark.parametrize("half", [{"question": "Why us?"}, {"answer": "Because."}])
+def test_half_an_answer_saves_as_a_draft(kit, half):
+    client = kit[0]
+    draft = client.post("/api/app/answers", json=half)
+    assert draft.status_code == 201, draft.text
+    assert {k: draft.json()[k] for k in half} == half
+    whole = {"question": "Why us?", "answer": "Because."}
+    done = client.put(f"/api/app/answers/{draft.json()['id']}", json=whole)
+    assert done.status_code == 200, done.text
+    assert len(client.get("/api/app/answers").json()) == 1
 
 
 def test_other_member_gets_404_for_all_object_reads_writes_and_links(kit):

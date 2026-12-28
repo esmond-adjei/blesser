@@ -19,6 +19,9 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["DB_NULL_POOL"] = "1"
 # Never send real mail from tests, whatever .env says.
 os.environ["MAIL_BACKEND"] = "console"
+# Models are always faked; a local provider choice must not change the results.
+os.environ["LLM_PROVIDER"] = "anthropic"
+os.environ["LLM_BASE_URL"] = ""
 
 
 def _admin_dsn(db_url: str) -> str:

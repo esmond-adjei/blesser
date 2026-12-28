@@ -71,6 +71,7 @@ class TaskOut(BaseModel):
     metrics: dict = Field(default_factory=dict)
     id: str
     task_type: str
+    run: int = 0
     target: str | None
     status: str
     error: str | None
@@ -91,10 +92,9 @@ class ScanFindOut(BaseModel):
     category: str | None = None
     kind: str | None = None
     deadline_date: date | None
-    source: Literal["catalog", "web"]
+    rolling: bool = False
     source_domain: str | None
     official_url: str | None
-    is_new: bool
     in_review: bool
 
 
@@ -105,6 +105,9 @@ class ScanOut(BaseModel):
     categories: list[str]
     focus: str
     kinds: list[str] = Field(default_factory=list)
+    looking_for: str = Field(
+        default="", description='The listing types in words, such as "grants and jobs".'
+    )
     sites: list[str] = Field(default_factory=list)
     kind: str = "member"
     status: str
@@ -113,6 +116,7 @@ class ScanOut(BaseModel):
     opportunities_added: int
     opportunities_updated: int = 0
     schedule_id: str | None = None
+    failed: bool = False
     started_at: datetime | None = None
     finished_at: datetime | None = None
     tasks: list[TaskOut] | None = None
@@ -185,8 +189,9 @@ async def rerun_scan(
         session,
         current.id,
         categories=categories,
-        region=fields.get("region") if "region" in fields else original.region,
-        focus=fields.get("focus") if "focus" in fields else original.focus,
+        # An explicit null clears the field.
+        region=(fields["region"] or "") if "region" in fields else original.region,
+        focus=(fields["focus"] or "") if "focus" in fields else original.focus,
         kinds=[k.value for k in req.kinds]
         if req.kinds is not None
         else list(original.kinds or []),
@@ -227,6 +232,19 @@ async def scan_allowance(
 ):
     """How many more scans the member can start, by the same windows the limit enforces."""
     return await service.scan_allowance(session, current.id)
+
+
+class ActiveScansOut(BaseModel):
+    running: int
+
+
+@router.get("/scans/active", response_model=ActiveScansOut)
+async def active_scans(
+    session: AsyncSession = Depends(get_session),
+    current: auth_schemas.UserOut = Depends(get_current_user),
+):
+    """How many of the member's scans are running, for the sidebar."""
+    return {"running": await service.running_count(session, current.id)}
 
 
 # --- Repeating scans -----------------------------------------------------------------

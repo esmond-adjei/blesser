@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from api.agent import orchestrator
 from api.agent.llm.base import LLMResponse, ToolCall
@@ -301,7 +301,9 @@ def test_refetch_suppression_keeps_grounding_and_unread_offsets(monkeypatch):
 
 def test_closed_page_costs_one_line_not_its_text(monkeypatch):
     source = url()
-    closed = "Old Accra Grant. Application deadline: 30 April 2025. " + "Details. " * 900
+    closed = (
+        "Old Accra Grant. Application deadline: 30 April 2025. " + "Details. " * 900
+    )
 
     async def fetch(target, max_chars, offset, **kwargs):
         return closed[offset : offset + max_chars] + (
@@ -430,7 +432,9 @@ def test_worker_crawls_extracts_and_holds_low_confidence(monkeypatch):
                     next_crawl_at=utcnow_naive() - timedelta(days=10000),
                 )
             )
-            scan = await scans.start_scan(session, TEST_USER_ID, categories=["startup"], kind="member")
+            scan = await scans.start_scan(
+                session, TEST_USER_ID, categories=["startup"], kind="member"
+            )
             task = await queue.claim_next_task(session, scan_id=scan.id)
             await queue.process_claimed(session, task)
             assert task.status.value == "done", task.error
@@ -456,9 +460,8 @@ def test_worker_crawls_extracts_and_holds_low_confidence(monkeypatch):
             detail = await scans.scan_detail(session, TEST_USER_ID, scan.id)
             assert detail["metrics"]["saved"] == 1
             assert [
-                (find["opportunity_id"], find["source"], find["in_review"])
-                for find in detail["finds"]
-            ] == [(row.id, "web", True)]
+                (find["opportunity_id"], find["in_review"]) for find in detail["finds"]
+            ] == [(row.id, True)]
             with pytest.raises(NotFoundError):
                 await service.track(session, "other-user", row.id)
             app, created = await service.track(session, TEST_USER_ID, row.id)
@@ -490,6 +493,30 @@ def test_candidate_claims_skip_only_the_excluded_region():
             await session.commit()
             assert await pipeline.claim_candidate(session, "research", "Ghana") is None
             claimed = await pipeline.claim_candidate(session, "research", "Kenya")
+            assert claimed.id == candidate.id
+            claimed.status = "rejected"
+            await session.commit()
+
+    run(check())
+
+
+def test_an_unread_region_guess_is_retried_after_a_week():
+    async def check():
+        async with SessionLocal() as session:
+            old = utcnow_naive() - timedelta(days=8)
+            candidate = CrawlCandidate(
+                url=url(), category_hints=["research"], reason="region_guess:ghana"
+            )
+            session.add(candidate)
+            await session.commit()
+            assert await pipeline.claim_candidate(session, "research", "Ghana") is None
+            await session.execute(
+                update(CrawlCandidate)
+                .where(CrawlCandidate.id == candidate.id)
+                .values(updated_at=old)
+            )
+            await session.commit()
+            claimed = await pipeline.claim_candidate(session, "research", "Ghana")
             assert claimed.id == candidate.id
             claimed.status = "rejected"
             await session.commit()
@@ -671,7 +698,9 @@ def test_stale_candidate_claim_cannot_save(monkeypatch, invalid_response):
                 created_at=utcnow_naive() - timedelta(days=10000),
             )
             session.add(candidate)
-            scan = await scans.start_scan(session, TEST_USER_ID, categories=["startup"], kind="member")
+            scan = await scans.start_scan(
+                session, TEST_USER_ID, categories=["startup"], kind="member"
+            )
             task = (
                 await session.execute(
                     select(ScanTask).where(ScanTask.scan_id == scan.id)
@@ -733,7 +762,9 @@ def test_agent_save_metrics_survive_a_later_failure(monkeypatch):
 
     async def check():
         async with SessionLocal() as session:
-            scan = await scans.start_scan(session, TEST_USER_ID, categories=["startup"], kind="member")
+            scan = await scans.start_scan(
+                session, TEST_USER_ID, categories=["startup"], kind="member"
+            )
             task = await queue.claim_next_task(session, scan_id=scan.id)
             await queue.process_claimed(session, task)
             assert task.status.value == "error"
@@ -1070,9 +1101,12 @@ def test_suggested_sources_are_pages_on_trial_not_homepages():
     async def check():
         async with SessionLocal() as session:
             tag = uuid.uuid4().hex[:8]
-            assert await crawler.propose_source(
-                session, f"https://{tag}.example/", "research"
-            ) is None
+            assert (
+                await crawler.propose_source(
+                    session, f"https://{tag}.example/", "research"
+                )
+                is None
+            )
             hub = f"https://{tag}.example/funding/calls"
             source_id = await crawler.propose_source(
                 session,

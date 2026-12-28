@@ -5,7 +5,7 @@ import pytest
 
 from api.agent.llm.base import LLMResponse, ToolCall
 from api.applicant_kit import cv_import, cv_text
-from api.core.config import settings
+from api.core.config import configure_logging, settings
 from tests.test_applicant_kit import kit, upload  # noqa: F401
 from tests.test_document_previews import DOCX, W, docx, image_bytes, office, pdf_bytes
 
@@ -319,11 +319,16 @@ def test_model_failure_is_retryable_and_never_logs_the_cv(kit, model, provider, 
     model(provider)
     document_id = upload_cv(client, pdf_with_text(CV_LINES))
 
+    configure_logging()
     with caplog.at_level(logging.DEBUG):
         response = read_cv(client, document_id)
 
     assert response.status_code == 503
     assert "Try again" in response.text
+    # Proves the app's logs reach this capture, so the check below can fail.
+    assert any(
+        record.name == "api.applicant_kit.cv_import" for record in caplog.records
+    )
     logged = "\n".join(record.getMessage() for record in caplog.records)
     for line in CV_LINES:
         assert line not in logged

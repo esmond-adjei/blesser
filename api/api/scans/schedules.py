@@ -18,7 +18,7 @@ started per hourly pass, and an optional daily token budget for scheduled runs.
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, func, or_, select, tuple_
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import aliased
 
 from api.auth.models import RefreshToken, User
@@ -26,7 +26,7 @@ from api.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from api.core.time import utcnow_naive
 from api.opportunities.models import Opportunity, OpportunityCategory
 from api.scans import models as m
-from api.scans.service import check_sites, get_or_404, start_scan
+from api.scans.service import check_sites, find_counts, get_or_404, start_scan
 
 MEMBER = "member"
 STAFF = "staff"
@@ -102,6 +102,7 @@ async def tokens_today(session, now: datetime | None = None) -> int:
 
 
 def _visible():
+    # Wider than visible_find: weekly counts also report listings the run refreshed.
     return (Opportunity.status == "published") | (
         m.ScanFind.created.is_(True) & Opportunity.status.in_(("in_review", "draft"))
     )
@@ -125,29 +126,8 @@ async def run_counts(session, scan_ids: list[str]) -> dict[str, dict]:
 
 
 async def fresh_for_member(session, scan: m.Scan) -> int:
-    """Listings this scan found that none of the member's earlier scans showed them."""
-    earlier = aliased(m.ScanFind)
-    seen = (
-        select(1)
-        .select_from(earlier)
-        .join(m.Scan, m.Scan.id == earlier.scan_id)
-        .where(
-            m.Scan.user_id == scan.user_id,
-            earlier.opportunity_id == m.ScanFind.opportunity_id,
-            tuple_(earlier.found_at, earlier.scan_id)
-            < tuple_(m.ScanFind.found_at, m.ScanFind.scan_id),
-        )
-        .exists()
-    )
-    return int(
-        await session.scalar(
-            select(func.count())
-            .select_from(m.ScanFind)
-            .join(Opportunity, Opportunity.id == m.ScanFind.opportunity_id)
-            .where(m.ScanFind.scan_id == scan.id, _visible(), ~seen)
-        )
-        or 0
-    )
+    """Finds the member sees on the scan's page, so a notification never promises more."""
+    return (await find_counts(session, [scan.id])).get(scan.id, (0, 0))[0]
 
 
 async def schedule_out(session, row: m.ScanSchedule) -> dict:

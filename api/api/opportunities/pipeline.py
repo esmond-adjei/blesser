@@ -4,7 +4,7 @@ import time
 from datetime import timedelta
 
 from pydantic import ValidationError
-from sqlalchemy import case, cast, func, or_, select, true, update
+from sqlalchemy import and_, case, cast, func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import JSONB
 
 from api.agent.orchestrator import TaskHalted, _halt_reason
@@ -96,6 +96,22 @@ def claim_order(local: list[str] | None = None):
 log = logging.getLogger(__name__)
 
 
+#: How long a scan leaves a link alone after ruling it out by its wording, unread.
+REGION_GUESS_RETRY = timedelta(days=7)
+
+
+def _open_to_region(region: str, now):
+    """Candidates not ruled out for this region; an unread guess expires."""
+    key = region.strip().casefold()
+    return and_(
+        CrawlCandidate.reason != "region_excluded:" + key,
+        or_(
+            CrawlCandidate.reason != "region_guess:" + key,
+            CrawlCandidate.updated_at < now - REGION_GUESS_RETRY,
+        ),
+    )
+
+
 async def claim_candidate(
     session,
     category: str,
@@ -117,7 +133,7 @@ async def claim_candidate(
                     f"scope:{region.strip().casefold()}:{category}:", autoescape=True
                 ),
             ),
-            CrawlCandidate.reason != "region_excluded:" + region.strip().casefold(),
+            _open_to_region(region, now),
             or_(
                 CrawlCandidate.claimed_until.is_(None),
                 CrawlCandidate.claimed_until < now,
@@ -214,7 +230,7 @@ async def claimable(session, category: str, region: str) -> int:
             .select_from(CrawlCandidate)
             .where(
                 CrawlCandidate.status == "new",
-                CrawlCandidate.reason != "region_excluded:" + region.strip().casefold(),
+                _open_to_region(region, now),
                 or_(
                     CrawlCandidate.claimed_until.is_(None),
                     CrawlCandidate.claimed_until < now,
@@ -407,10 +423,13 @@ async def run_pipeline(
         token = candidate.claim_token
         metrics["candidates_considered"] = metrics.get("candidates_considered", 0) + 1
         reason = await triage_url(session, candidate)
-        if reason is None and names_other_country(
-            f"{candidate.url} {candidate.title}", scan.region
+        guess = "region_guess:" + scan.region.strip().casefold()
+        if (
+            reason is None
+            and candidate.reason != guess
+            and names_other_country(f"{candidate.url} {candidate.title}", scan.region)
         ):
-            reason = "region_excluded:" + scan.region.strip().casefold()
+            reason = guess
         page = None
         if reason is None:
             await session.commit()
@@ -446,7 +465,7 @@ async def run_pipeline(
                 continue
             candidate.status = (
                 "new"
-                if reason.startswith(("fetch_failed:", "region_excluded:"))
+                if reason.startswith(("fetch_failed:", "region_guess:"))
                 else "closed"
                 if reason == "deadline_passed"
                 else "duplicate"
@@ -457,7 +476,7 @@ async def run_pipeline(
             add_reason(
                 metrics,
                 reason.partition(":")[0]
-                if reason.startswith("region_excluded:")
+                if reason.startswith("region_guess:")
                 else reason,
             )
         elif not await cached_extraction(page, scan.region) and (

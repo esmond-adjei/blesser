@@ -39,9 +39,9 @@ const chip = "rounded-full px-3 py-1.5 text-footnote font-semibold"
       <div class="flex items-start justify-between gap-4 px-6 pt-6">
         <div>
           <h2 id="share-title" class="m-0 type-title-3 text-ink">Share this opportunity</h2>
-          <p class="m-0 mt-1 text-callout text-ink-secondary">A ready-made image and post for any network.</p>
+          <p class="m-0 mt-1 text-callout text-ink-secondary">Pick an image and a caption, then post it where your people are.</p>
         </div>
-        <button type="button" data-share-close aria-label="Close" class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-surface-sunk text-ink-secondary hover:text-ink [&_svg]:size-4">
+        <button type="button" data-share-close aria-label="Close" title="Close" class="grid size-control-md shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-surface-sunk text-ink-secondary hover:text-ink [&_svg]:size-4">
           <CloseIcon />
         </button>
       </div>
@@ -86,7 +86,7 @@ const chip = "rounded-full px-3 py-1.5 text-footnote font-semibold"
               {
                 quickLinks(kit, title).map((l) => (
                   <li>
-                    <a href={l.href} target="_blank" rel="noopener noreferrer" class="font-semibold text-link">
+                    <a href={l.href} target="_blank" rel="noopener noreferrer" class="inline-flex min-h-8 min-w-6 items-center font-semibold text-link">
                       {l.label}
                     </a>
                   </li>
@@ -112,7 +112,7 @@ const chip = "rounded-full px-3 py-1.5 text-footnote font-semibold"
                     id={`cap-${c.key}`}
                     readonly
                     rows={c.key === "short" ? 4 : 6}
-                    class="mt-1 w-full resize-none rounded-sm border border-separator bg-surface-sunk p-3 text-footnote leading-5 text-ink"
+                    class="mt-1 w-full resize-none rounded-sm border border-separator bg-surface-sunk p-3 text-body text-ink sm:text-footnote"
                   >{kit.captions[c.key]}</textarea>
                 </div>
               ))
@@ -122,6 +122,7 @@ const chip = "rounded-full px-3 py-1.5 text-footnote font-semibold"
         <p class="m-0 mt-5 text-footnote text-ink-tertiary">{kit.disclaimer} The image and text show Blesser as where you found it, not as the funder.</p>
       </div>
       <p data-share-status role="status" aria-live="polite" class="sr-only"></p>
+      <p data-share-error role="alert" hidden class="m-0 bg-critical-soft px-6 py-3 text-callout text-critical"></p>
     </div>
   </dialog>
 </div>
@@ -135,6 +136,7 @@ const chip = "rounded-full px-3 py-1.5 text-footnote font-semibold"
     const download = root.querySelector<HTMLAnchorElement>("[data-share-download]")!
     const native = root.querySelector<HTMLButtonElement>("[data-share-native]")!
     const status = root.querySelector<HTMLElement>("[data-share-status]")!
+    const problem = root.querySelector<HTMLElement>("[data-share-error]")!
     const images = JSON.parse(root.dataset.images ?? "{}") as Images
     const { url = "", title = "", slug = "", caption = "" } = root.dataset
     let format: keyof Images = "square"
@@ -142,6 +144,10 @@ const chip = "rounded-full px-3 py-1.5 text-footnote font-semibold"
     const say = (text: string) => {
       status.textContent = ""
       requestAnimationFrame(() => (status.textContent = text))
+    }
+    const fail = (text = "") => {
+      problem.textContent = text
+      problem.hidden = !text
     }
     const flash = (button: HTMLElement, text: string) => {
       const label = [...button.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())
@@ -154,9 +160,10 @@ const chip = "rounded-full px-3 py-1.5 text-footnote font-semibold"
       try {
         await navigator.clipboard.writeText(text)
         flash(button, "Copied")
+        fail()
         say("Copied")
       } catch {
-        say("Copy didn't work. Select the text and copy it yourself.")
+        fail("Copy didn't work. Select the text and copy it yourself.")
       }
     }
     // Fetched ahead of the click: Safari drops the user gesture across a slow await.
@@ -171,6 +178,7 @@ const chip = "rounded-full px-3 py-1.5 text-footnote font-semibold"
     }
 
     root.querySelector("[data-share-open]")!.addEventListener("click", () => {
+      fail()
       dialog.showModal()
       if (!native.hidden) void file(format)
     })
@@ -204,7 +212,7 @@ const chip = "rounded-full px-3 py-1.5 text-footnote font-semibold"
       try {
         await navigator.share({ files: [await file(format)], title, text: caption })
       } catch (err) {
-        if ((err as Error).name !== "AbortError") say("Sharing didn't work. Download the image instead.")
+        if ((err as Error).name !== "AbortError") fail("Sharing didn't work. Download the image instead.")
       }
     })
   }

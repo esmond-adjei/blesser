@@ -57,12 +57,17 @@ export default function Curation() {
         onChange={setTab}
         options={[
           ["collections", "Collections"],
-          ["featured", "Featured order"],
-          ["homepage", "Homepage content"],
+          ["featured", "Featured"],
+          ["homepage", "Homepage"],
         ]}
       />
       {tab === "collections" && (
-        <QueryState query={collections} empty={!collections.data?.length}>
+        <QueryState
+          query={collections}
+          empty={!collections.data?.length}
+          emptyTitle="No collections yet"
+          emptyDescription="Group listings into a collection and it will appear on the public site once published."
+        >
           <div className="table-wrap">
             <table>
               <thead>
@@ -72,7 +77,9 @@ export default function Curation() {
                   <th>Selection</th>
                   <th>Position</th>
                   <th>Visibility</th>
-                  <th />
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -90,7 +97,7 @@ export default function Curation() {
                         </button>
                         <span className="subline">/{collection.slug}</span>
                       </td>
-                      <td>
+                      <td data-label="Audience">
                         <Chip
                           tone={
                             collection.audience === "members"
@@ -103,13 +110,13 @@ export default function Curation() {
                             : "Public"}
                         </Chip>
                       </td>
-                      <td>
+                      <td data-label="Selection">
                         {collection.filter
                           ? "Saved filter"
                           : `${collection.item_ids.length} hand-picked`}
                       </td>
-                      <td>{collection.position}</td>
-                      <td>
+                      <td data-label="Position">{collection.position}</td>
+                      <td data-label="Visibility">
                         <Chip
                           tone={collection.published ? "forest" : "neutral"}
                         >
@@ -119,6 +126,7 @@ export default function Curation() {
                       <td>
                         <Button
                           size="sm"
+                          aria-label={`Edit ${collection.title}`}
                           onClick={() => setEditing(collection)}
                         >
                           Edit
@@ -337,6 +345,7 @@ function CollectionEditor({
                       size="sm"
                       icon={<ArrowUp />}
                       aria-label={`Move item ${index + 1} up`}
+                      title={`Move item ${index + 1} up`}
                       disabled={index === 0}
                       onClick={() => move(index, -1)}
                     />
@@ -344,6 +353,7 @@ function CollectionEditor({
                       size="sm"
                       icon={<ArrowDown />}
                       aria-label={`Move item ${index + 1} down`}
+                      title={`Move item ${index + 1} down`}
                       disabled={index === draft.item_ids.length - 1}
                       onClick={() => move(index, 1)}
                     />
@@ -351,6 +361,7 @@ function CollectionEditor({
                       size="sm"
                       icon={<X />}
                       aria-label={`Remove item ${index + 1}`}
+                      title={`Remove item ${index + 1}`}
                       onClick={() =>
                         setDraft({
                           ...draft,
@@ -428,12 +439,12 @@ function CollectionEditor({
         <Confirm
           title={
             confirm === "delete"
-              ? "Delete this collection?"
+              ? `Delete "${initial.title}"?`
               : "Discard your changes?"
           }
           description={
             confirm === "delete"
-              ? "The collection will be removed. Its opportunities will stay in the catalogue."
+              ? "The collection will be removed. Its opportunities will stay in the catalog."
               : "Your collection edits have not been saved."
           }
           label={confirm === "delete" ? "Delete collection" : "Discard changes"}
@@ -476,7 +487,12 @@ function Featured() {
     queryFn: allPublished,
   });
   return (
-    <QueryState query={list} empty={!list.data?.length}>
+    <QueryState
+      query={list}
+      empty={!list.data?.length}
+      emptyTitle="Nothing to feature yet"
+      emptyDescription="Publish an opportunity to the public first, then feature it here."
+    >
       {list.data && (
         <FeaturedOrder
           key={list.data
@@ -538,18 +554,21 @@ function FeaturedOrder({ items }: { items: api.AdminOpportunity[] }) {
             <Button
               icon={<ArrowUp />}
               aria-label={`Move ${item.title} up`}
+              title={`Move ${item.title} up`}
               disabled={save.isPending || index === 0}
               onClick={() => move(index, -1)}
             />
             <Button
               icon={<ArrowDown />}
               aria-label={`Move ${item.title} down`}
+              title={`Move ${item.title} down`}
               disabled={save.isPending || index === order.length - 1}
               onClick={() => move(index, 1)}
             />
             <Button
               icon={<X />}
               aria-label={`Remove ${item.title} from featured`}
+              title={`Remove ${item.title} from featured`}
               disabled={save.isPending}
               onClick={() =>
                 setOrder(order.filter((value) => value.id !== item.id))
@@ -580,6 +599,7 @@ function FeaturedOrder({ items }: { items: api.AdminOpportunity[] }) {
             <li key={item.id}>
               <Button
                 variant="quiet"
+                className="choice-button"
                 disabled={save.isPending}
                 onClick={() => setOrder([...order, item])}
               >
@@ -723,14 +743,16 @@ function Homepage({ initial }: { initial: api.SiteContent }) {
       <Button type="submit" variant="primary" disabled={save.isPending}>
         {save.isPending ? "Saving…" : "Save homepage"}
       </Button>
-      <section className="homepage-preview">
-        <p className="eyebrow">Homepage preview</p>
+      <h2>Preview</h2>
+      <div className="homepage-preview">
         {enabled && (
           <div className="announcement-preview">{announcement.text}</div>
         )}
-        <h2>{draft.hero_title || "Your hero title"}</h2>
+        <p className="homepage-preview-title">
+          {draft.hero_title || "Your hero title"}
+        </p>
         <p>{draft.hero_subtitle}</p>
-      </section>
+      </div>
     </form>
   );
 }

@@ -22,8 +22,13 @@ class NotificationOut(BaseModel):
 class InboxOut(BaseModel):
     items: list[NotificationOut]
     unread: int
+    more: bool = False
     # The stored timezone; NULL tells the web app to report the browser's.
     timezone: str | None
+
+
+class RestoreIn(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=5000)
 
 
 class KindPrefsOut(BaseModel):

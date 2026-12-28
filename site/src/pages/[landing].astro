@@ -31,8 +31,8 @@ else if (result instanceof ApiError && !STATIC_BUILD) Astro.response.status = 50
 const listHref = withBase(landing ? `/opportunities?${new URLSearchParams(landing.filter).toString()}` : "/opportunities")
 const emptyState = {
   title: "Nothing open here right now",
-  description: "New opportunities arrive every day. Create an account and we'll tell you when they do.",
-  actions: [{ href: withBase("/opportunities"), label: "See everything open" }],
+  description: "New opportunities are added often, so check back soon.",
+  actions: [{ href: withBase("/opportunities"), label: "Browse opportunities" }],
 }
 const siblings = landing ? ("category" in landing.filter ? CATEGORY_LANDINGS : KIND_LANDINGS.slice(0, 6)).filter((l) => l.slug !== landing.slug) : []
 ---
@@ -53,7 +53,7 @@ const siblings = landing ? ("category" in landing.filter ? CATEGORY_LANDINGS : K
       >
         <div slot="meta" class="mt-6 flex flex-wrap gap-3">
           <a href={listHref} class={buttonVariants({ variant: "brand" })}>Filter and search</a>
-          <a href={registerUrl()} class={buttonVariants({ variant: "secondary" })}>Create account to track</a>
+          <a href={registerUrl()} class={buttonVariants({ variant: "secondary" })}>Create account</a>
         </div>
       </PageHeader>
 

@@ -322,6 +322,7 @@ def test_saved_answers_similarity_limits_scope_and_sensitive_filter(saved_kit):
             "Why do you want this fellowship?",
             "This answer is much too long for the input.",
         ),
+        (client, project_id, "Why do you want this fellowship?", ""),
         (client, other_project, "Why do you want this fellowship?", "Wrong project."),
         (other, None, "Why do you want this fellowship?", "Wrong member."),
         (client, None, "Explain your motivation?", "I enjoy useful work."),

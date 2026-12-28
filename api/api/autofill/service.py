@@ -293,6 +293,7 @@ async def answer_matches(session, user_id, fields, project_id, sensitive):
         .select_from(questions.join(kit.Answer, score >= 0.65))
         .where(
             kit.Answer.user_id == user_id,
+            kit.Answer.answer != "",
             or_(kit.Answer.project_id.is_(None), kit.Answer.project_id == project_id),
         )
     ).subquery()

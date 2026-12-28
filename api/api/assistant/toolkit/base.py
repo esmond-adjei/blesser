@@ -141,11 +141,17 @@ def field_lines(values: dict, labels: dict[str, str] | None = None) -> str:
     )
 
 
-def bulk(propose_one: ProposeFn, apply_one: ApplyFn, *, noun: str, plural: str):
-    """One approval for a list of the same change: returns the propose and apply steps."""
+def bulk(
+    propose_one: ProposeFn, apply_one: ApplyFn, *, noun: str, plural: str, review=None
+):
+    """One approval for a list of the same change: returns the propose and apply steps.
+
+    `review(session, user_id, proposals)` may refuse the list as a whole."""
 
     async def propose(session, user_id, args):
         proposals = [await propose_one(session, user_id, item) for item in args.items]
+        if review is not None:
+            await review(session, user_id, proposals)
         lines = []
         for index, one in enumerate(proposals, start=1):
             lines.append(f"{index}. {one.summary.rstrip('?')}")

@@ -7,7 +7,7 @@ import ApiErrorSection from "../../components/ApiError.astro"
 import { LinkEmptyState } from "../../components/States"
 import { ApiError, api, settle, type PublicCollection } from "../../lib/api"
 import { STATIC_BUILD, withBase } from "../../lib/config"
-import { plural } from "../../lib/format"
+import { isClosed, plural } from "../../lib/format"
 
 export async function getStaticPaths() {
   const collections = await settle(api.collections())
@@ -20,7 +20,7 @@ const collection = result instanceof ApiError ? null : result
 const missing = result instanceof ApiError && result.notFound
 if (missing) Astro.response.status = 404
 else if (!collection && !STATIC_BUILD) Astro.response.status = 503
-const items = collection?.items.filter((o) => !o.closed) ?? []
+const items = collection?.items.filter((o) => !isClosed(o)) ?? []
 ---
 
 <Base

@@ -23,6 +23,8 @@ from api.core.time import utcnow_naive
 
 #: Scheduled listing checks and staff re-verifies: system work, never shown or counted as a scan.
 CHECK_KIND = "check"
+#: Checks of the sites a member saved in My sources.
+SOURCES_KIND = "sources"
 #: Kinds a member sees in their own scan list: their requests, weekly runs and site checks.
 #: "sweep" is the staff catalogue refresh.
 MEMBER_KINDS = ("member", "scheduled", "sources")
@@ -92,6 +94,8 @@ class ScanTask(Base):
     task_type: Mapped[str] = mapped_column(String)
     # What the task covers, e.g. "category:startup".
     target: Mapped[str | None] = mapped_column(String, nullable=True)
+    # 0 for a scan's first run, one more for each follow-up a member asks for.
+    run: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     status: Mapped[str] = mapped_column(
         Enum(TaskStatus, native_enum=False, length=16),
         default=TaskStatus.pending,

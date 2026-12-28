@@ -1,10 +1,12 @@
 import asyncio
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
 from api.auth import models as auth_models
+from api.auth import service as auth_service
 from api.core.db import SessionLocal
 from api.main import app
 
@@ -88,7 +90,7 @@ def test_register_rejects_duplicates_and_short_passwords():
     assert short.status_code == 422
 
 
-def test_refresh_rotates_and_logout_revokes():
+def test_refresh_rotates_and_logout_revokes(monkeypatch):
     client = _client()
     created = _register(client, email="refresh@example.edu")
     first_refresh = created["tokens"]["refresh_token"]
@@ -98,8 +100,13 @@ def test_refresh_rotates_and_logout_revokes():
     second_refresh = rotated.json()["tokens"]["refresh_token"]
     assert second_refresh != first_refresh
 
-    replay = client.post("/api/auth/refresh", json={"refresh_token": first_refresh})
-    assert replay.status_code == 401
+    # A second tab may present the same token moments later.
+    second_tab = client.post("/api/auth/refresh", json={"refresh_token": first_refresh})
+    assert second_tab.status_code == 200
+    with monkeypatch.context() as later:
+        later.setattr(auth_service, "REFRESH_GRACE", timedelta(0))
+        replay = client.post("/api/auth/refresh", json={"refresh_token": first_refresh})
+        assert replay.status_code == 401
 
     me = client.get(
         "/api/auth/me",
@@ -113,8 +120,9 @@ def test_refresh_rotates_and_logout_revokes():
         ).status_code
         == 200
     )
-    spent = client.post("/api/auth/refresh", json={"refresh_token": second_refresh})
-    assert spent.status_code == 401
+    for dead in (first_refresh, second_refresh):
+        spent = client.post("/api/auth/refresh", json={"refresh_token": dead})
+        assert spent.status_code == 401
 
 
 def test_login_throttle_locks_out(monkeypatch):

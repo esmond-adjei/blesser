@@ -1,8 +1,14 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Button, Chip, EmptyState, type ChipTone } from "@blesser/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { X } from "lucide-react";
+import { ArrowUpRight, Ellipsis, X } from "lucide-react";
 import { errorMessage, type Status } from "../lib/api";
 
 export const statusLabels: Record<Status, string> = {
@@ -84,6 +90,8 @@ export function Segmented<T extends string>({
 export function QueryState({
   query,
   empty,
+  emptyTitle = "Nothing matches",
+  emptyDescription = "Clear a filter or try a different search.",
   children,
 }: {
   query: {
@@ -93,6 +101,8 @@ export function QueryState({
     refetch: () => unknown;
   };
   empty: boolean;
+  emptyTitle?: string;
+  emptyDescription?: string;
   children: ReactNode;
 }) {
   if (query.isPending)
@@ -119,12 +129,7 @@ export function QueryState({
       />
     );
   if (empty)
-    return (
-      <EmptyState
-        title="Nothing here yet"
-        description="Try another filter or check back after the next scan."
-      />
-    );
+    return <EmptyState title={emptyTitle} description={emptyDescription} />;
   return children;
 }
 export function useAction<T, R>(
@@ -147,11 +152,16 @@ export function useAction<T, R>(
   });
 }
 export function MutationError({ error }: { error: unknown }) {
-  return error ? (
+  if (!error) return null;
+  const message = errorMessage(error);
+  return (
     <p className="error" role="alert">
-      {errorMessage(error)} Check the details and try again.
+      {message}
+      {/try again/i.test(message)
+        ? ""
+        : `${/[.!?]$/.test(message) ? "" : "."} Check the details and try again.`}
     </p>
-  ) : null;
+  );
 }
 export function Confirm({
   title,
@@ -234,6 +244,7 @@ export function Panel({
           variant="quiet"
           icon={<X />}
           aria-label="Close panel"
+          title="Close"
           onClick={onClose}
         />
       </header>
@@ -254,12 +265,12 @@ export function Pagination({
   count: number;
   onChange: (offset: number) => void;
 }) {
-  if (total === undefined && count < limit || total === 0) return null;
-
+  if (offset === 0 && (total === undefined ? count < limit : total <= limit))
+    return null;
   return (
     <footer className="pagination">
       <span>
-        {count ? `${offset + 1}–${offset + count}` : "0"}
+        {count ? `${offset + 1} to ${offset + count}` : "0"}
         {total === undefined ? "" : ` of ${total}`}
       </span>
       <div className="actions">
@@ -295,16 +306,113 @@ export function SafeLink({
     if (url.protocol === "https:" || url.protocol === "http:")
       return (
         <a
-          className="text-link underline underline-offset-4"
+          className="text-link inline-flex min-h-6 items-center gap-1 self-start underline underline-offset-4"
           href={href}
           target="_blank"
           rel="noreferrer"
         >
-          {children} ↗
+          {children}
+          <ArrowUpRight size={14} aria-hidden="true" />
         </a>
       );
   } catch {
     return <span>{children}: link unavailable</span>;
   }
   return <span>{children}: link unavailable</span>;
+}
+
+export type MenuItem = {
+  label: string;
+  icon: ReactNode;
+  onSelect: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+};
+export function RowMenu({
+  label,
+  items,
+}: {
+  label: string;
+  items: MenuItem[];
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const hide = () => menu.current?.hidePopover();
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    return () => {
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("resize", hide);
+    };
+  }, [open]);
+  const show = () => {
+    const box = menu.current;
+    const from = trigger.current?.getBoundingClientRect();
+    if (!box || !from || box.matches(":popover-open")) return;
+    box.showPopover();
+    const below = from.bottom + 4;
+    const fits = below + box.offsetHeight <= window.innerHeight - 8;
+    box.style.top = `${fits ? below : Math.max(8, from.top - 4 - box.offsetHeight)}px`;
+    box.style.left = `${Math.max(8, from.right - box.offsetWidth)}px`;
+    box
+      .querySelector<HTMLElement>("button:not(:disabled)")
+      ?.focus({ preventScroll: true });
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Tab") menu.current?.hidePopover();
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const options = [
+      ...(menu.current?.querySelectorAll<HTMLElement>(
+        "button:not(:disabled)",
+      ) ?? []),
+    ];
+    const index = options.findIndex((el) => el === document.activeElement);
+    options[(index + step + options.length) % options.length]?.focus();
+  };
+  return (
+    <>
+      <Button
+        ref={trigger}
+        size="sm"
+        variant="quiet"
+        icon={<Ellipsis />}
+        aria-label={label}
+        title="More actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={show}
+      />
+      <div
+        ref={menu}
+        popover="auto"
+        role="menu"
+        aria-label={label}
+        className="row-menu"
+        onKeyDown={onKeyDown}
+        onToggle={(event) => setOpen(event.newState === "open")}
+      >
+        {items.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            role="menuitem"
+            disabled={item.disabled}
+            data-danger={item.danger}
+            onClick={() => {
+              menu.current?.hidePopover();
+              item.onSelect();
+            }}
+          >
+            {item.icon}
+            {item.label}
+          </button>
+        ))}
+      </div>
+    </>
+  );
 }

@@ -27,9 +27,12 @@ export const CLOSING_WITHIN = [7, 14, 30, 60]
 export const kindLabel = (kind: string) => KIND_LABELS[kind] ?? kind
 export const categoryLabel = (category: string) => CATEGORY_LABELS[category] ?? category
 
+export const isClosed = (opp: PublicOpportunity) =>
+  opp.closed || (!opp.rolling && (!opp.is_open || (opp.days_left !== null && opp.days_left < 0)))
+
 export function countdownFor(opp: PublicOpportunity): CountdownProps {
-  if (opp.rolling && !opp.closed) return { rolling: true }
-  const closed = opp.closed || !opp.is_open || (opp.days_left !== null && opp.days_left < 0)
+  const closed = isClosed(opp)
+  if (opp.rolling && !closed) return { rolling: true }
   return { daysLeft: closed ? -1 : opp.days_left, date: opp.deadline_date, label: opp.deadline || undefined }
 }
 

@@ -214,8 +214,28 @@ def _countries_in(text: str) -> set[str]:
     }
 
 
+# Words in _COUNTRIES that name a place, which says where a call is held, not who may apply.
+_PLACES = {*_COUNTRIES, "usa", "nyc", "new york", "london"}
+_ALL_AFRICA = re.compile(
+    r"\b(?:africa|africans?|global|international|worldwide|world)\b"
+)
+_PEOPLE = r"(?:citizens|nationals|residents)"
+
+
+def _eligible_only(text: str) -> set[str]:
+    """Countries whose people the text names as the ones who may apply."""
+    named = set()
+    for country, words in _COUNTRIES.items():
+        name = re.escape(country)
+        people = [re.escape(w) for w in words if w not in _PLACES]
+        limits = [rf"{name} (?:{_PEOPLE}|only)", rf"{_PEOPLE} of {name}", *people]
+        if re.search(rf"\b(?:{'|'.join(limits)})\b", text):
+            named.add(country)
+    return named
+
+
 def names_other_country(text: str, region: str) -> bool:
-    """True when a link plainly names only countries outside the scan's region.
+    """True when a link limits applicants to countries outside the scan's region.
 
     Wide regions (Africa, global) and unknown countries are never ruled out."""
     targets = _countries_in(region or "")
@@ -224,12 +244,17 @@ def names_other_country(text: str, region: str) -> bool:
         (region or "").casefold().replace("south africa", ""),
     ):
         return False
-    named = _countries_in(text)
+    if _countries_in(text) & targets:
+        return False
     clean = re.sub(r"[-_/]+", " ", text.casefold())
+    named = _eligible_only(clean)
+    wide = re.sub(r"\bsouth africans?\b|\bsouth africa\b", " ", clean)
     for words, members in _AREAS.values():
-        if any(re.search(rf"\b{re.escape(w)}\b", clean) for w in words):
-            named |= members
-    return bool(named) and not (named & targets)
+        for word in words:
+            wide, found = re.subn(rf"\b{re.escape(word)}\b", " ", wide)
+            if found:
+                named |= members
+    return bool(named) and not (named & targets) and not _ALL_AFRICA.search(wide)
 
 
 async def triage_url(session, candidate: CrawlCandidate) -> str | None:

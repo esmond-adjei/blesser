@@ -21,11 +21,11 @@ function Switch({ checked, onChange, label, disabled }: { checked: boolean; onCh
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors duration-160 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50",
+        "relative h-5 w-9 shrink-0 after:absolute after:-inset-1 cursor-pointer rounded-full transition-colors duration-160 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50",
         checked ? "bg-forest" : "bg-control-border",
       )}
     >
-      <span className={cn("absolute top-0.5 size-4 rounded-full bg-surface shadow-elevation-1 transition-all", checked ? "left-[18px]" : "left-0.5")} />
+      <span className={cn("absolute top-0.5 size-4 rounded-full bg-surface shadow-elevation-1 transition-[left] duration-160", checked ? "left-[18px]" : "left-0.5")} />
     </button>
   )
 }
@@ -72,8 +72,9 @@ export function Panel() {
         void send({ type: "prefs", prefs: next.prefs })
       }
       setStatus(next)
+      setFailure((f) => (f?.tabId === null ? null : f))
     } catch (err) {
-      setFailure({ tabId: null, text: err instanceof Error ? err.message : "Couldn't load" })
+      setFailure({ tabId: null, text: err instanceof Error ? err.message : "Blesser didn't load. Try again." })
     }
   }, [])
 
@@ -186,7 +187,12 @@ export function Panel() {
       </ActionContextMenu>
 
       <main className="mx-auto max-w-reading space-y-3 p-4">
-        {!status ? (
+        {!status && failure ? (
+          <section className="space-y-3">
+            <p role="alert" className="text-callout text-ink">{failure.text}</p>
+            <Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>
+          </section>
+        ) : !status ? (
           <div className="space-y-2" aria-busy="true">
             <div className="h-10 animate-pulse rounded-md bg-surface-sunk" />
             <div className="h-10 animate-pulse rounded-md bg-surface-sunk" />

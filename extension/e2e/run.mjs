@@ -167,7 +167,7 @@ try {
   await app.getByLabel("Password", { exact: true }).fill(password)
   await app.getByRole("button", { name: /sign in/i }).click()
   await app.waitForURL(/\/connect\/extension\?ext=/)
-  await app.getByRole("button", { name: "Allow" }).click()
+  await app.getByRole("button", { name: /^Connect/ }).click()
   await app.getByText("Extension connected").waitFor()
   results.steps.push("connected through the app")
 
@@ -369,6 +369,10 @@ try {
   }
   await app.bringToFront()
   await app.setViewportSize({ width: 1100, height: 760 })
+  // A new account lands on the welcome page first.
+  await app.goto(APP)
+  await app.getByRole("button", { name: "Skip for now" }).click()
+  await app.waitForURL(/\/opportunities/)
   await app.goto(`${APP}/kit/corrections`)
   await app.getByRole("heading", { name: "localhost" }).waitFor()
   await app.getByText("Mensah-Owusu").waitFor()
@@ -384,8 +388,8 @@ try {
 
   await app.goto(`${APP}/kit/profile`)
   await app.getByLabel("Country of birth").waitFor()
-  await app.getByLabel("Place of birth").fill("Kumasi")
-  await app.locator("#kit-identity").scrollIntoViewIfNeeded()
+  await app.getByLabel("Town or city of birth").fill("Kumasi")
+  await app.getByLabel("Town or city of birth").scrollIntoViewIfNeeded()
   await app.waitForTimeout(1500)
   await shot(app, "14-webapp-profile-birth.png")
   const saved = await call("GET", "/api/app/profile", token)

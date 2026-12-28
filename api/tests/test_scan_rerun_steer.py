@@ -91,21 +91,29 @@ def test_timing_follows_the_latest_run_after_a_steer():
     from datetime import UTC, datetime, timedelta
     from types import SimpleNamespace
 
+    from api.scans.models import TaskStatus
     from api.scans.service import _timing
 
     t0 = datetime(2026, 11, 20, 10, 0, 0, tzinfo=UTC)
     first = SimpleNamespace(
-        created_at=t0, started_at=t0, finished_at=t0 + timedelta(minutes=5)
+        run=0, created_at=t0, started_at=t0, finished_at=t0 + timedelta(minutes=5), status=TaskStatus.error
     )
     later = t0 + timedelta(days=1)
-    second = SimpleNamespace(created_at=later, started_at=later, finished_at=None)
+    second = SimpleNamespace(
+        run=1, created_at=later, started_at=later, finished_at=None, status=TaskStatus.done
+    )
     scan = SimpleNamespace(status="running")
-    assert _timing(scan, [first, second]) == {"started_at": later, "finished_at": None}
+    assert _timing(scan, [first, second]) == {
+        "started_at": later,
+        "finished_at": None,
+        "failed": False,
+    }
     second.finished_at = later + timedelta(minutes=2)
     scan.status = "done"
     assert _timing(scan, [first, second]) == {
         "started_at": later,
         "finished_at": later + timedelta(minutes=2),
+        "failed": False,
     }
 
 
@@ -160,6 +168,17 @@ def test_crawler_skips_links_that_name_only_other_countries():
     east = "https://example.org/east-and-southern-africa-incubator"
     assert names_other_country(east, "Ghana")
     assert not names_other_country(east, "Kenya")
+    # Where a call is held, or who partners on it, isn't who may apply.
+    for link in (
+        "https://x.org/lse-african-leadership-initiative-london-2027",
+        "https://x.org/echoing-green-fellowship-new-york-global",
+        "https://x.org/africa-accelerator-hosted-in-egypt-2027",
+        "https://x.org/india-africa-startup-fund",
+        "https://x.org/nigerian-foundation-pan-african-prize",
+    ):
+        assert not names_other_country(link, "Ghana"), link
+    assert names_other_country("https://x.org/south-african-citizens-bursary", "Ghana")
+    assert names_other_country("https://x.org/grant-residents-of-india", "Ghana")
     assert names_other_country("https://example.org/sadc-essay-competition", "Ghana")
 
 
@@ -183,3 +202,37 @@ def test_a_steered_run_hears_what_earlier_runs_tried():
     text = _focus(SimpleNamespace(focus="AI jobs"), task)
     assert "go deeper" in text and "- searched: AI jobs Accra" in text
     assert "- read: https://zof.ai/careers" in text
+
+
+def test_rerun_treats_null_as_cleared():
+    client = TestClient(app)
+    first = _start(client, region="Kenya")
+    _stop(client, first)
+    again = client.post(
+        f"/api/app/scans/{first}/rerun", json={"region": None, "focus": None}
+    )
+    assert again.status_code == 201, again.text
+    assert again.json()["region"] == "Ghana" and again.json()["focus"] == ""
+    _stop(client, again.json()["id"])
+
+
+def test_followups_are_numbered_and_use_the_allowance():
+    client = TestClient(app)
+    scan_id = _start(client)
+    assert client.get("/api/app/scans/active").json()["running"] >= 1
+    _stop(client, scan_id)
+    before = client.get("/api/app/scans/allowance").json()["left_today"]
+    body = client.post(
+        f"/api/app/scans/{scan_id}/steer", json={"prompt": "Only Accra"}
+    ).json()
+    assert [t["run"] for t in body["tasks"]] == [0, 1]
+    after = client.get("/api/app/scans/allowance").json()["left_today"]
+    assert after == max(0, before - 1)
+    _stop(client, scan_id)
+
+
+def test_focus_words_match_whole_words_only():
+    from api.scans.service import scan_kinds
+
+    assert scan_kinds([], "of course, challenges facing founders") == []
+    assert scan_kinds([], "seed funding and internships") == ["grant", "internship"]

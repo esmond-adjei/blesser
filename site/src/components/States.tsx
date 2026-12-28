@@ -7,12 +7,14 @@ export function LinkEmptyState({
   title,
   description,
   error,
+  heading,
   actions = [],
   className,
 }: {
   title: string
   description?: string
   error?: boolean
+  heading?: "h1" | "h2"
   actions?: Action[]
   className?: string
 }) {
@@ -21,6 +23,7 @@ export function LinkEmptyState({
       title={title}
       description={description}
       error={error}
+      heading={heading}
       className={className}
       action={
         actions.length ? (

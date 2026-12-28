@@ -96,7 +96,10 @@ def _user(role: str = "member", **fields) -> str:
 
 async def _scan(session, user_id: str, **kwargs) -> Scan:
     return await scans.start_scan(
-        session, user_id, categories=kwargs.pop("categories", ["startup"]), **{"kind": "member", **kwargs}
+        session,
+        user_id,
+        categories=kwargs.pop("categories", ["startup"]),
+        **{"kind": "member", **kwargs},
     )
 
 
@@ -516,6 +519,8 @@ def test_quiet_runs_pause_the_schedule_after_four_weeks(monkeypatch):
             .all()
         )
 
+    listing = None
+
     async def run_once(session, row, find=None):
         _due(row)
         await session.commit()
@@ -524,7 +529,9 @@ def test_quiet_runs_pause_the_schedule_after_four_weeks(monkeypatch):
         scan = await session.get(Scan, row.last_scan_id)
         if find is not None:
             session.add(
-                ScanFind(scan_id=scan.id, opportunity_id=find.id, via="catalog")
+                ScanFind(
+                    scan_id=scan.id, opportunity_id=find.id, created=find is not listing
+                )
             )
             await session.commit()
         await _finish(session, scan)
@@ -532,11 +539,12 @@ def test_quiet_runs_pause_the_schedule_after_four_weeks(monkeypatch):
         return scan
 
     async def check():
+        nonlocal listing
         async with SessionLocal() as session:
             listing = await _listing(session, "Volta Seed Grant " + _token())
             first = await _scan(session, user)
             session.add(
-                ScanFind(scan_id=first.id, opportunity_id=listing.id, via="catalog")
+                ScanFind(scan_id=first.id, opportunity_id=listing.id, created=True)
             )
             await session.commit()
             await _finish(session, first)

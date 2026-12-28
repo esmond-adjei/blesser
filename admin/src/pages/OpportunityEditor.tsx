@@ -378,7 +378,7 @@ function EditorForm({
           {confirm === "hide" && (
             <Confirm
               title="Save and hide this opportunity?"
-              description="These changes will be saved and the listing removed from the public site and member catalogue."
+              description="These changes will be saved and the listing removed from the public site and member catalog."
               label="Save and hide"
               danger
               busy={save.isPending}
@@ -461,7 +461,7 @@ function EditorForm({
                               />
                               {candidate.title}
                               <span className="subline">
-                                {candidate.organization} / {candidate.slug}
+                                {candidate.organization}, {candidate.slug}
                               </span>
                             </label>
                           </li>
@@ -514,7 +514,7 @@ function EditorForm({
           )}
         </div>
         <aside className="preview">
-          <p className="eyebrow">Live card preview</p>
+          <h3>Card preview</h3>
           <OpportunityCard
             organization={draft.organization}
             title={draft.title || "Opportunity title"}
@@ -533,8 +533,10 @@ function EditorForm({
             <p>{draft.summary || "Your summary will appear here."}</p>
           </OpportunityCard>
           <section className="page-preview section-stack">
-            <p className="eyebrow">Live page preview</p>
-            <h2>{draft.title || "Opportunity title"}</h2>
+            <h3>Page preview</h3>
+            <h4 className="preview-title">
+              {draft.title || "Opportunity title"}
+            </h4>
             <p>{draft.summary}</p>
             {[
               ["Eligibility", draft.eligibility],
@@ -548,7 +550,7 @@ function EditorForm({
               ],
             ].map(([label, value]) => (
               <div key={label}>
-                <h3>{label}</h3>
+                <h4>{label}</h4>
                 <p className="whitespace-pre-wrap">{value || "Not provided"}</p>
               </div>
             ))}

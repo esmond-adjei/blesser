@@ -40,8 +40,7 @@ class User(Base):
 
 
 class RefreshToken(Base):
-    """One active refresh grant. Rotation deletes the presented row and
-    issues a fresh one; logout deletes it. Only hashes are stored."""
+    """One refresh grant, stored as a hash; `used_at` marks one already rotated."""
 
     __tablename__ = "auth_refresh_tokens"
 

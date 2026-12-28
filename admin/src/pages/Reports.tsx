@@ -34,7 +34,14 @@ export default function Reports() {
         </Field>
       </div>
       <MutationError error={resolve.error} />
-      <QueryState query={reports} empty={!items.length}>
+      <QueryState
+        query={reports}
+        empty={!items.length}
+        emptyTitle={
+          filter === "open" ? "No open reports" : "No reports here yet"
+        }
+        emptyDescription="When someone reports a problem with a listing, it will show up here."
+      >
         <div className="table-wrap">
           <table>
             <thead>
@@ -49,18 +56,22 @@ export default function Reports() {
             <tbody>
               {items.map((report) => (
                 <tr key={report.id}>
-                  <td className="nowrap">{formatDate(report.created_at)}</td>
-                  <td className="report-reason">{report.reason}</td>
-                  <td>{report.email || "Anonymous"}</td>
-                  <td>
+                  <td className="nowrap" data-label="Reported">
+                    {formatDate(report.created_at)}
+                  </td>
+                  <td className="report-reason" data-label="Reason">
+                    {report.reason}
+                  </td>
+                  <td data-label="Reporter">{report.email || "Anonymous"}</td>
+                  <td data-label="Status">
                     <Chip tone={report.resolved ? "neutral" : "sun"}>
-                      {report.resolved ? "Resolved" : "Needs review"}
+                      {report.resolved ? "Resolved" : "Unresolved"}
                     </Chip>
                   </td>
                   <td>
                     <div className="actions">
                       <Link
-                        className="text-link underline"
+                        className="row-link"
                         to={`/opportunities?id=${encodeURIComponent(report.opportunity_id)}`}
                       >
                         Review listing

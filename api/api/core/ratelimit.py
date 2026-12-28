@@ -145,7 +145,7 @@ async def check_scan_limit(session, user_id: str) -> None:
 
     from api.core.time import utcnow_naive
     from api.editorial.service import get_settings
-    from api.scans.models import Scan
+    from api.scans.service import runs_started
 
     limits = (await get_settings(session))["member_scan_limits"]
     await session.execute(
@@ -153,17 +153,8 @@ async def check_scan_limit(session, user_id: str) -> None:
     )
     now = utcnow_naive()
     for key, seconds in (("per_hour", 3600), ("per_day", 86400)):
-        count = await session.scalar(
-            select(func.count())
-            .select_from(Scan)
-            .where(
-                Scan.user_id == user_id,
-                # Scheduled source checks and sweeps never use a member's quota.
-                Scan.kind == "member",
-                Scan.created_at > now - timedelta(seconds=seconds),
-            )
-        )
-        if count >= limits[key]:
+        used = await runs_started(session, user_id, now - timedelta(seconds=seconds))
+        if len(used) >= limits[key]:
             raise RateLimitError(
                 "Scan limit reached. Try again later.", retry_after=seconds
             )

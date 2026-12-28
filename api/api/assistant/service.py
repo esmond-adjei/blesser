@@ -459,17 +459,20 @@ async def _run(chat_id, user_id, lease, turn):
     reply_streamed = False
     draft = None
     sources, cited_deadlines = [], False
+    # Past the card limit, change tools stay on offer until one is refused: that call
+    # is how we know work is left, and so whether to show Continue.
+    blocked = False
     for step in range(1, MAX_STEPS + 2):
         web_allowed = web_configured
         changes_allowed = turn.cards < MAX_CARDS
         offered = tools.definitions(
             catalog_checked=turn.catalog_checked,
             web_allowed=web_allowed,
-            changes_allowed=changes_allowed,
+            changes_allowed=not blocked,
         )
         if step > MAX_STEPS:
             offered = []
-        stopped = step > MAX_STEPS or not changes_allowed
+        stopped = step > MAX_STEPS or blocked
         allowed = {definition["name"] for definition in offered}
         extra = (
             turn.note
@@ -482,7 +485,7 @@ async def _run(chat_id, user_id, lease, turn):
             )
             + (
                 ""
-                if changes_allowed
+                if not blocked
                 else " Change tools and questions are unavailable: this reply reached its limit of approval cards. Summarize what is done and ask the member to continue in a new message."
             )
         )
@@ -558,6 +561,14 @@ async def _run(chat_id, user_id, lease, turn):
                 "retryable": False,
             }
             count = None
+            if (
+                name in allowed
+                and not changes_allowed
+                and (name in tools.WRITES or name == tools.ASK)
+            ):
+                blocked = True
+                allowed = allowed - {name}
+                result["error"] = "This reply reached its limit of approval cards."
             if name in allowed and index < 5:
                 try:
                     args = tools.TOOLS[name][0].model_validate(_unwrap(call.arguments))

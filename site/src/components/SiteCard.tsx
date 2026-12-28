@@ -1,7 +1,7 @@
 import { Chip, Countdown, OpportunityArt, buttonVariants, cn } from "@blesser/ui"
 import type { PublicOpportunity } from "../lib/api"
 import { withBase } from "../lib/config"
-import { categoryLabel, countdownFor, kindLabel } from "../lib/format"
+import { categoryLabel, countdownFor, isClosed, kindLabel } from "../lib/format"
 import { PlusIcon } from "./icons"
 
 /** `showCategory` is off where the page is already filtered to one audience. */
@@ -20,12 +20,12 @@ export function SiteCard({ opp, trackUrl, showCategory = true }: { opp: PublicOp
             {opp.title}
           </a>
         </h3>
-        {opp.organization ? <p className="m-0 truncate text-callout text-ink-secondary">{opp.organization}</p> : null}
-        {opp.benefits ? <p className="m-0 text-[15px] leading-[22px] font-semibold text-ink">{opp.benefits}</p> : null}
+        {opp.organization ? <p className="m-0 text-callout text-ink-secondary">{opp.organization}</p> : null}
+        {opp.benefits ? <p className="m-0 line-clamp-3 text-[15px] leading-[22px] font-semibold text-ink">{opp.benefits}</p> : null}
         {opp.summary ? <p className="m-0 line-clamp-3 text-callout text-ink-secondary">{opp.summary}</p> : null}
         <div className="mt-auto flex items-center justify-between gap-3 border-t border-separator pt-3">
           <Countdown {...countdownFor(opp)} />
-          {opp.closed ? null : (
+          {isClosed(opp) ? null : (
             <a href={trackUrl} aria-label={`Track ${opp.title}`} className={cn("relative z-10", buttonVariants({ variant: "primary", size: "sm" }))}>
               <PlusIcon />
               Track

@@ -2,8 +2,10 @@ from typing import Annotated
 
 from pydantic import Field, StringConstraints
 
+from api.core.config import settings
 from api.core.exceptions import BadRequestError, RateLimitError
 from api.opportunities.models import OpportunityCategory, OpportunityKind
+from api.opportunities.page_content import normalized_url
 from api.scans import service as scans
 from api.scans import sources
 
@@ -152,7 +154,6 @@ async def get_scan(session, user_id, args, registry):
                 "title": row["title"],
                 "category": row["category"],
                 "kind": row["kind"],
-                "is_new": row["is_new"],
                 "in_review": row["in_review"],
                 "source": find_key,
                 "deadline": registry.deadlines.get(find_key),
@@ -321,7 +322,38 @@ async def _source(session, user_id, source_id):
     return await sources._get(session, user_id, source_id)
 
 
+async def _check_new_sources(session, user_id, urls):
+    """Refuse saved or repeated sites, and more than fit, before the member is asked."""
+    saved = await sources.list_sources(session, user_id)
+    taken = {row.url_key for row in saved}
+    for url in urls:
+        key = normalized_url(url)
+        if key in taken:
+            raise BadRequestError(
+                f"{url} is already in the member's sources or listed twice. Leave it out."
+            )
+        taken.add(key)
+    room = max(0, settings.member_sources_max - len(saved))
+    if len(urls) > room:
+        raise BadRequestError(
+            f"The member can save up to {settings.member_sources_max} sources and has room "
+            f"for {room} more. Propose at most that many, or offer to remove one first."
+        )
+
+
+async def _review_sources(session, user_id, proposals):
+    await _check_new_sources(
+        session, user_id, [one.arguments["url"] for one in proposals]
+    )
+
+
 async def propose_add_source(session, user_id, args):
+    proposal = await _source_proposal(session, user_id, args)
+    await _review_sources(session, user_id, [proposal])
+    return proposal
+
+
+async def _source_proposal(session, user_id, args):
     sites = await scans.check_sites([args.url])
     if not sites:
         raise BadRequestError("Give a site address.")
@@ -360,7 +392,11 @@ class AddSources(ToolInput):
 
 
 propose_add_sources, apply_add_sources = bulk(
-    propose_add_source, apply_add_source, noun="source", plural="sources"
+    _source_proposal,
+    apply_add_source,
+    noun="source",
+    plural="sources",
+    review=_review_sources,
 )
 
 

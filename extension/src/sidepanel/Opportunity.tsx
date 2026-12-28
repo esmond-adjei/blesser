@@ -45,7 +45,7 @@ export function Opportunity({
       const next = await work()
       if (next) setLookup({ key, details: next })
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong. Try again.")
+      setError(err instanceof Error ? err.message : "Blesser couldn't save that. Try again.")
     } finally {
       setBusy(false)
     }

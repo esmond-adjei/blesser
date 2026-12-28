@@ -25,3 +25,6 @@ extension/dist-e2e/
 # Design-system artifact download: only tokens and guidelines are tracked.
 design-system/reference/project/components/
 design-system/reference/project/design-system.json
+
+# Database dumps and uploaded documents
+/backups/

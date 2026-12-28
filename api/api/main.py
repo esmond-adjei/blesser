@@ -13,7 +13,7 @@ from api.applicant_kit.routes import router as kit_router
 from api.autofill.routes import router as autofill_router
 from api.banner import print_banner
 from api.core.body_limit import BodySizeLimitMiddleware
-from api.core.config import log_config_warnings, settings
+from api.core.config import configure_logging, log_config_warnings, settings
 from api.core.db import init_db
 from api.core.errors import UnhandledErrorMiddleware, describe_validation_errors
 from api.core.exceptions import AuthError, DomainError, RateLimitError
@@ -26,6 +26,7 @@ from api.public.routes import router as public_router
 async def lifespan(app: FastAPI):
     await init_db()
     print_banner()
+    configure_logging()
     log_config_warnings()
     yield
 

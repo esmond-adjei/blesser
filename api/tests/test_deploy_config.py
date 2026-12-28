@@ -31,3 +31,16 @@ def test_api_and_worker_share_private_document_volume():
         assert service["environment"]["UPLOAD_DIR"] == "/app/uploads"
         assert "applicant_uploads:/app/uploads" in service["volumes"]
     assert config["volumes"]["applicant_uploads"]["name"] == "blesser_applicant_uploads"
+
+
+def test_uploads_pass_nginx_and_production_publishes_no_ports():
+    from api.applicant_kit.storage import UPLOAD_REQUEST_BYTES
+
+    nginx = (COMPOSE.parent / "webapp" / "nginx.conf").read_text()
+    block = nginx.split("location = /api/app/documents {")[1].split("}")[0]
+    limit = int(block.split("client_max_body_size ")[1].split("m;")[0])
+    assert limit * 1024 * 1024 > UPLOAD_REQUEST_BYTES
+    prod = yaml.safe_load((COMPOSE.parent / "docker-compose.prod.yml").read_text())
+    assert not any("ports" in service for service in prod["services"].values())
+    for name in ("api", "worker"):
+        assert prod["services"][name]["environment"]["APP_ENV"] == "production"

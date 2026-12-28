@@ -267,7 +267,7 @@ def test_finished_checks_credit_sources_and_stay_quiet_when_empty():
                     select(Notification.body).where(Notification.entity_id == scan.id)
                 )
             ).scalars()
-            assert [n for n in notes] == [events.scan_summary(scan.region, 1, 1)]
+            assert [n for n in notes] == [events.scan_summary(scan.region, 1)]
 
             empty = await scans.start_scan(
                 session, user, categories=["student"], kind="sources"

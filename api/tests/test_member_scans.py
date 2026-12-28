@@ -25,7 +25,7 @@ from api.opportunities.crawl_models import CrawlCandidate, Source
 from api.opportunities.models import Opportunity
 from api.scans import queue
 from api.scans import service as scans
-from api.scans.models import ScanFind
+from api.scans.models import Scan, ScanFind, ScanTask, TaskStatus
 from tests.conftest import TEST_USER_ID
 
 PUBLIC = "93.184.216.34"
@@ -135,7 +135,7 @@ def test_member_scan_does_not_return_listings_the_member_already_has(monkeypatch
                     select(Notification.body).where(Notification.entity_id == scan.id)
                 )
             ).scalars()
-            assert scan_summary(scan.region, 0, 0) in list(bodies)
+            assert scan_summary(scan.region, 0) in list(bodies)
             candidate.status = "rejected"
             await session.commit()
 
@@ -618,3 +618,35 @@ def test_a_planner_that_queues_too_little_hands_over_its_search_leads():
             await session.commit()
 
     run(check())
+
+
+@pytest.mark.parametrize(
+    ("status", "tasks", "failed"),
+    [
+        ("done", [(0, "error"), (0, "done")], True),
+        ("done", [(0, "done")], False),
+        ("done", [(0, "error"), (1, "done")], False),
+        ("running", [(0, "error"), (0, "running")], False),
+        ("cancelled", [(0, "error")], False),
+    ],
+)
+def test_the_scan_list_says_when_the_latest_run_failed(status, tasks, failed):
+    async def setup():
+        async with SessionLocal() as session:
+            scan = Scan(user_id=TEST_USER_ID, region="Ghana", categories=["startup"], focus="x", status=status, kind="member")
+            session.add(scan)
+            await session.flush()
+            for run_no, state in tasks:
+                session.add(ScanTask(scan_id=scan.id, user_id=TEST_USER_ID, task_type="search", run=run_no, status=TaskStatus(state)))
+            await session.commit()
+            return scan.id
+
+    scan_id = run(setup())
+    client = TestClient(app)
+    try:
+        listed = next(s for s in client.get("/api/app/scans").json() if s["id"] == scan_id)
+        assert listed["failed"] is failed
+        assert client.get(f"/api/app/scans/{scan_id}").json()["failed"] is failed
+    finally:
+        client.post(f"/api/app/scans/{scan_id}/cancel")
+        assert client.delete(f"/api/app/scans/{scan_id}").status_code == 200

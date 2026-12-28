@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Chip, Field, Select, Textarea } from "@blesser/ui";
+import { Pause, Play, Trash2 } from "lucide-react";
 import * as api from "../lib/api";
 import {
+  Confirm,
   MutationError,
   PageHeader,
+  Panel,
+  RowMenu,
   formatDate,
   QueryState,
   statusLabels,
@@ -386,11 +390,14 @@ function ScanSchedules() {
       api.updateScanSchedule(id, { paused }),
     "Schedule updated",
   );
-  const remove = useAction(api.deleteScanSchedule, "Schedule deleted");
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const remove = useAction(api.deleteScanSchedule, "Schedule deleted", () =>
+    setDeleting(null),
+  );
   const data = schedules.data;
   return (
-    <section className="section-stack">
-      <div className="actions">
+    <section className="section-stack mb-8">
+      <div className="section-head">
         <h2>Scheduled scans</h2>
         <Button size="sm" onClick={() => setEditing("new")}>
           Add schedule
@@ -421,8 +428,13 @@ function ScanSchedules() {
           close={() => setEditing(null)}
         />
       )}
-      <MutationError error={toggle.error || remove.error} />
-      <QueryState query={schedules} empty={!data?.schedules.length}>
+      <MutationError error={toggle.error} />
+      <QueryState
+        query={schedules}
+        empty={!data?.schedules.length}
+        emptyTitle="No schedules yet"
+        emptyDescription="Add one to scan for new opportunities on a repeat."
+      >
         <div className="table-wrap">
           <table>
             <thead>
@@ -436,77 +448,106 @@ function ScanSchedules() {
             </thead>
             <tbody>
               {data?.schedules.map((row) => (
-                <tr key={row.id}>
-                  <td>
-                    {row.name ||
-                      row.categories
-                        .map((c) => CATEGORY_NAMES[c] ?? c)
-                        .join(", ")}
-                    <p>
-                      {[
-                        row.name &&
-                          row.categories
-                            .map((c) => CATEGORY_NAMES[c] ?? c)
-                            .join(", "),
-                        row.region || "Default region",
-                        row.focus,
-                      ]
-                        .filter(Boolean)
-                        .join(". ")}
-                    </p>
-                  </td>
-                  <td>{intervalLabel(row.interval_hours)}</td>
-                  <td>
-                    <Chip tone={row.paused ? "neutral" : "forest"}>
-                      {row.paused ? "Paused" : "Active"}
-                    </Chip>
-                    {!row.paused && <p>Next {formatDate(row.next_run_at)}</p>}
-                  </td>
-                  <td>
-                    {row.last_run ? (
-                      <>
-                        {formatDate(row.last_run.created_at)}
-                        <p>
-                          {row.last_run.status === "running"
-                            ? "Running"
-                            : `${row.last_run.new} new, ${row.last_run.updated} updated`}
+                <Fragment key={row.id}>
+                  <tr>
+                    <td className="title-cell">
+                      {row.name ||
+                        row.categories
+                          .map((c) => CATEGORY_NAMES[c] ?? c)
+                          .join(", ")}
+                      <p className="subline">
+                        {[
+                          row.name &&
+                            row.categories
+                              .map((c) => CATEGORY_NAMES[c] ?? c)
+                              .join(", "),
+                          row.region || "Default region",
+                          row.focus,
+                        ]
+                          .filter(Boolean)
+                          .join(". ")}
+                      </p>
+                    </td>
+                    <td data-label="Repeats">
+                      {intervalLabel(row.interval_hours)}
+                    </td>
+                    <td data-label="Status">
+                      <Chip tone={row.paused ? "neutral" : "forest"}>
+                        {row.paused ? "Paused" : "Active"}
+                      </Chip>
+                      {!row.paused && (
+                        <p className="subline">
+                          Next {formatDate(row.next_run_at)}
                         </p>
-                      </>
-                    ) : (
-                      "Not run yet"
-                    )}
-                  </td>
-                  <td>
-                    <div className="actions">
-                      <Button size="sm" onClick={() => setEditing(row)}>
-                        Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        disabled={toggle.isPending}
-                        onClick={() =>
-                          toggle.mutate({ id: row.id, paused: !row.paused })
-                        }
-                      >
-                        {row.paused ? "Resume" : "Pause"}
-                      </Button>
-                      <Button
-                        size="sm"
-                        disabled={remove.isPending}
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              "Delete this schedule? Its past scans and what they found stay.",
-                            )
-                          )
-                            remove.mutate(row.id);
-                        }}
-                      >
-                        Delete
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
+                      )}
+                    </td>
+                    <td data-label="Last run">
+                      {row.last_run ? (
+                        <>
+                          {formatDate(row.last_run.created_at)}
+                          <p className="subline">
+                            {row.last_run.status === "running"
+                              ? "Running"
+                              : `${row.last_run.new} new, ${row.last_run.updated} updated`}
+                          </p>
+                        </>
+                      ) : (
+                        "Not run yet"
+                      )}
+                    </td>
+                    <td>
+                      <div className="actions actions-row">
+                        <Button size="sm" onClick={() => setEditing(row)}>
+                          Edit
+                        </Button>
+                        <RowMenu
+                          label={`More actions for ${row.name || "this schedule"}`}
+                          items={[
+                            {
+                              label: row.paused ? "Resume" : "Pause",
+                              icon: row.paused ? <Play /> : <Pause />,
+                              disabled: toggle.isPending,
+                              onSelect: () =>
+                                toggle.mutate({
+                                  id: row.id,
+                                  paused: !row.paused,
+                                }),
+                            },
+                            {
+                              label: "Delete",
+                              icon: <Trash2 />,
+                              danger: true,
+                              onSelect: () => {
+                                remove.reset();
+                                setDeleting(row.id);
+                              },
+                            },
+                          ]}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                  {deleting === row.id && (
+                    <tr className="confirm-row">
+                      <td colSpan={5}>
+                        <Confirm
+                          title={
+                            row.name
+                              ? `Delete "${row.name}"?`
+                              : "Delete this schedule?"
+                          }
+                          description="Its past scans and what they found will stay."
+                          label="Delete schedule"
+                          danger
+                          busy={remove.isPending}
+                          error={remove.error}
+                          onCancel={() => setDeleting(null)}
+                          onConfirm={() => remove.mutate(row.id)}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -545,89 +586,100 @@ function ScheduleForm({
     ? intervals
     : [draft.interval_hours, ...intervals];
   return (
-    <form
-      className="section-stack"
-      onSubmit={(event) => {
-        event.preventDefault();
-        // A migrated sweep can keep its old interval: send it only when changed.
-        const { interval_hours, ...rest } = draft;
-        save.mutate(intervals.includes(interval_hours) ? draft : { ...rest });
+    <Panel
+      title={id ? "Edit schedule" : "Add schedule"}
+      onClose={() => {
+        if (!save.isPending) close();
       }}
     >
-      <h3>{id ? "Edit schedule" : "Add schedule"}</h3>
-      <div className="form-grid">
-        <Field
-          label="Name"
-          maxLength={80}
-          value={draft.name}
-          onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-        />
-        <Field label="Repeats">
-          <Select
-            value={draft.interval_hours}
+      <form
+        className="section-stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          // A migrated sweep can keep its old interval: send it only when changed.
+          const { interval_hours, ...rest } = draft;
+          save.mutate(intervals.includes(interval_hours) ? draft : { ...rest });
+        }}
+      >
+        <div className="form-grid">
+          <Field
+            label="Name"
+            maxLength={80}
+            value={draft.name}
             onChange={(event) =>
-              setDraft({ ...draft, interval_hours: Number(event.target.value) })
+              setDraft({ ...draft, name: event.target.value })
             }
-          >
-            {options.map((hours) => (
-              <option key={hours} value={hours}>
-                {intervalLabel(hours)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field
-          label="Region"
-          maxLength={120}
-          placeholder="Default region"
-          value={draft.region}
-          onChange={(event) =>
-            setDraft({ ...draft, region: event.target.value })
-          }
-        />
-        <Field
-          label="Focus"
-          maxLength={2000}
-          placeholder="Optional, e.g. climate research grants"
-          value={draft.focus}
-          onChange={(event) =>
-            setDraft({ ...draft, focus: event.target.value })
-          }
-        />
-      </div>
-      <fieldset className="actions">
-        <legend>Categories</legend>
-        {Object.entries(CATEGORY_NAMES).map(([value, label]) => (
-          <label key={value}>
-            <input
-              type="checkbox"
-              checked={draft.categories.includes(value)}
+          />
+          <Field label="Repeats">
+            <Select
+              value={draft.interval_hours}
               onChange={(event) =>
                 setDraft({
                   ...draft,
-                  categories: event.target.checked
-                    ? [...draft.categories, value]
-                    : draft.categories.filter((c) => c !== value),
+                  interval_hours: Number(event.target.value),
                 })
               }
-            />{" "}
-            {label}
-          </label>
-        ))}
-      </fieldset>
-      <MutationError error={save.error} />
-      <div className="actions">
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={save.isPending || !draft.categories.length}
-        >
-          {save.isPending ? "Saving…" : "Save schedule"}
-        </Button>
-        <Button type="button" onClick={close}>
-          Cancel
-        </Button>
-      </div>
-    </form>
+            >
+              {options.map((hours) => (
+                <option key={hours} value={hours}>
+                  {intervalLabel(hours)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field
+            label="Region"
+            maxLength={120}
+            placeholder="Default region"
+            value={draft.region}
+            onChange={(event) =>
+              setDraft({ ...draft, region: event.target.value })
+            }
+          />
+          <Field
+            label="Focus"
+            maxLength={2000}
+            placeholder="Optional, e.g. climate research grants"
+            value={draft.focus}
+            onChange={(event) =>
+              setDraft({ ...draft, focus: event.target.value })
+            }
+          />
+        </div>
+        <fieldset className="check-group">
+          <legend>Categories</legend>
+          {Object.entries(CATEGORY_NAMES).map(([value, label]) => (
+            <label key={value} className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={draft.categories.includes(value)}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    categories: event.target.checked
+                      ? [...draft.categories, value]
+                      : draft.categories.filter((c) => c !== value),
+                  })
+                }
+              />{" "}
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        <MutationError error={save.error} />
+        <div className="actions">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={save.isPending || !draft.categories.length}
+          >
+            {save.isPending ? "Saving…" : "Save schedule"}
+          </Button>
+          <Button type="button" onClick={close}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </Panel>
   );
 }

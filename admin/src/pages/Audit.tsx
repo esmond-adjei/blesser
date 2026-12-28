@@ -52,14 +52,14 @@ export function AuditDiff({ entry }: { entry: api.AuditEntry }) {
                       {key}
                       {changed && <span className="subline">Changed</span>}
                     </th>
-                    <td>
+                    <td data-label="Before">
                       <pre>
                         {key in before
                           ? JSON.stringify(before[key], null, 2)
                           : "(absent)"}
                       </pre>
                     </td>
-                    <td>
+                    <td data-label="After">
                       <pre>
                         {key in after
                           ? JSON.stringify(after[key], null, 2)
@@ -137,16 +137,19 @@ export default function Audit() {
             <tbody>
               {audit.data?.items.map((entry) => (
                 <tr key={entry.id}>
-                  <td className="nowrap">{formatDate(entry.at)}</td>
-                  <td>{entry.actor_email}</td>
-                  <td>{entry.action}</td>
-                  <td>
+                  <td className="nowrap" data-label="When">
+                    {formatDate(entry.at)}
+                  </td>
+                  <td data-label="Actor">{entry.actor_email}</td>
+                  <td data-label="Action">{entry.action}</td>
+                  <td data-label="Entity">
                     {entry.entity_type}
                     <span className="subline mono">{entry.entity_id}</span>
                   </td>
                   <td>
                     <button
-                      className="table-title"
+                      className="row-link"
+                      aria-label={`View changes for ${entry.action}, ${formatDate(entry.at)}`}
                       onClick={() => setSelected(entry)}
                     >
                       View changes

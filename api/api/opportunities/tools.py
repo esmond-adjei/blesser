@@ -183,13 +183,23 @@ async def handle_save_opportunity(
         target = await opp_service.get_or_404(
             ctx.session, ctx.reverify_id, public=False
         )
-        from api.opportunities.dedupe import key_for
+        from api.opportunities.dedupe import key_for, title_key
 
-        if (
-            await key_for(ctx.session, data.organization, data.title)
-            != target.dedupe_key
+        if title_key(data.title) != title_key(target.title):
+            return {
+                "error": (
+                    "Only the requested opportunity may be re-verified. "
+                    f'Save it with the title "{target.title}".'
+                )
+            }
+        # Pages name the funder in their own way ("Visa" for "Visa (Africa)").
+        data.organization = target.organization
+        key = await key_for(ctx.session, target.organization, target.title)
+        if key != target.dedupe_key and not await opp_service.find_by_key(
+            ctx.session, key
         ):
-            return {"error": "Only the requested opportunity may be re-verified."}
+            target.dedupe_key = key
+            await ctx.session.flush()
     pages = getattr(ctx, "fetched_pages", None) or {}
     if error := validate_grounding(data, pages):
         return {"error": error}
