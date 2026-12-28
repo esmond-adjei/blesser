@@ -12,6 +12,7 @@ from api.opportunities.prompts import CATEGORY_BRIEFS
 log = logging.getLogger(__name__)
 
 NOT_ONE = "none"
+ONE_CALL = "one_call"
 
 
 @dataclass
@@ -64,6 +65,50 @@ def questions(region: str, today: str) -> dict:
     }
 
 
+def call_questions(today: str) -> dict:
+    """Batch scans only: is the page itself one call that is open now?"""
+    return {
+        "page": Choice(
+            instructions="What is this page mainly about?",
+            criteria={
+                ONE_CALL: (
+                    "One named opportunity people can apply to: its own call, or an "
+                    "article announcing that single call, with who can apply, what it "
+                    "gives or how to apply."
+                ),
+                "list": (
+                    "A list, category, directory, search page or roundup of several "
+                    "opportunities, courses or programmes."
+                ),
+                "general": (
+                    "An organisation's homepage or about page, a department or "
+                    "admissions portal, a grantee profile, guidance or a form."
+                ),
+                "news": (
+                    "News or commentary: past winners, launches, events held, "
+                    "agreements, or an opinion, without a call to apply."
+                ),
+            },
+        ),
+        "apply": Choice(
+            instructions=(
+                f"Today is {today}. Does this page tell the reader how to apply to one "
+                "specific opportunity now?"
+            ),
+            criteria={
+                "yes": (
+                    "Yes: one specific opportunity is open now, or accepts "
+                    "applications all year."
+                ),
+                "no": (
+                    "No: applications are closed, not open yet, or no single "
+                    "opportunity is offered."
+                ),
+            },
+        ),
+    }
+
+
 def state(page: Page) -> dict:
     return {
         "url": page.url,
@@ -88,20 +133,24 @@ def decide(answers: dict, category: str, threshold: float) -> Screen:
         return Screen("deadline_passed", picked, answers)
     if sure("region", "excluded"):
         return Screen("region_excluded", picked, answers)
+    kind, apply = answers.get("page"), answers.get("apply")
+    if kind and apply and kind.choice != ONE_CALL and apply.choice == "no":
+        return Screen("not_one_call", picked, answers)
     if picked and picked not in (category, NOT_ONE) and sure("category", picked):
         return Screen("category_deferred", picked, answers)
     return Screen(None, picked, answers)
 
 
 async def screen_page(page: Page, *, category: str, region: str, today: str) -> Screen:
-    wanted = settings.screen_with_jev or settings.scan_agent_mode == "batch"
-    if not wanted or not settings.typesafe_api_key:
+    batch = settings.scan_agent_mode == "batch"
+    if not (batch or settings.screen_with_jev) or not settings.typesafe_api_key:
         return Screen()
+    asked = questions(region, today) | (call_questions(today) if batch else {})
     try:
         async with AsyncTypeSafeClient(api_key=settings.typesafe_api_key) as client:
             response = await client.system_one(
                 state=state(page),
-                questions=questions(region, today),
+                questions=asked,
                 model=settings.typesafe_model,
                 timeout=20,
             )

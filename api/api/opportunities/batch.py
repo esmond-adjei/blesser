@@ -6,6 +6,8 @@ import logging
 import re
 import time
 
+from sqlalchemy import func, select
+
 from api import web
 from api.agent.llm.factory import get_provider
 from api.agent.orchestrator import (
@@ -15,6 +17,7 @@ from api.agent.orchestrator import (
     _halt_reason,
 )
 from api.agent.tools.context import ToolContext
+from api.applications.dates import parse_deadline
 from api.core.config import settings
 from api.core.db import SessionLocal
 from api.opportunities import service
@@ -26,6 +29,7 @@ from api.opportunities.extraction import (
     extract_page,
     extract_pages,
 )
+from api.opportunities.models import Opportunity, OpportunityStatus
 from api.opportunities.official import (
     Resolution,
     aggregator_hosts,
@@ -47,7 +51,7 @@ from api.opportunities.pipeline import (
     settle,
 )
 from api.opportunities.prompts import CATEGORY_BRIEFS
-from api.opportunities.screening import NOT_ONE, Screen, screen_page
+from api.opportunities.screening import ONE_CALL, Screen, screen_page
 from api.opportunities.tools import _scan_created
 from api.opportunities.triage import (
     is_listing,
@@ -133,18 +137,17 @@ async def write_queries(
 
 
 def rank(page, screen: Screen, category: str, hosts) -> float:
-    """Below zero: not worth extracting."""
     score = 0.0
-    if screen.answers:
-        kind = screen.answers.get("category")
-        if kind is not None and kind.choice in (category, NOT_ONE):
-            sure = kind.confidence or 0
-            score += sure if kind.choice == category else -2 * sure
-        for key, good in (("region", "eligible"), ("open", "open")):
-            answer = screen.answers.get(key)
-            if answer is not None:
-                sure = (answer.confidence or 0) / 2
-                score += sure if answer.choice == good else -sure
+    for key, good, weight in (
+        ("category", category, 1),
+        ("page", ONE_CALL, 1),
+        ("apply", "yes", 0.5),
+        ("region", "eligible", 0.5),
+        ("open", "open", 0.5),
+    ):
+        answer = screen.answers.get(key)
+        if answer is not None and answer.choice == good:
+            score += weight * (answer.confidence or 0)
     if shows_open_cycle(page.text, page.metadata, service.today()):
         score += 0.3
     if not is_aggregator(page.url, hosts):
@@ -364,6 +367,25 @@ async def _extract(pages: list, category: str, region: str) -> dict:
     return found
 
 
+async def already_listed(session, found) -> bool:
+    """The same title and deadline are listed, however the organization is worded."""
+    deadline = parse_deadline(found.deadline) if found and found.deadline else None
+    title = title_key(found.title) if found else ""
+    if deadline is None or len(title.split()) < 3:
+        return False
+    return (
+        await session.execute(
+            select(Opportunity.id)
+            .where(
+                Opportunity.deadline == deadline.isoformat(),
+                Opportunity.status != OpportunityStatus.archived.value,
+                func.split_part(Opportunity.dedupe_key, "|", 2) == title,
+            )
+            .limit(1)
+        )
+    ).first() is not None
+
+
 async def run_batch_scan(
     session, task, scan, category: str, *, focus: str, member_hosts, on_event=None
 ) -> dict:
@@ -477,12 +499,9 @@ async def run_batch_scan(
         else:
             candidate.content_hash = page.content_hash
             score = rank(page, screen, category, hosts)
-            if score >= 0:
-                ranked.append((candidate, page, token, score))
-                await session.commit()
-                continue
-            candidate.reason = "screen_not_one"
-            add_reason(metrics, "screen_not_one")
+            ranked.append((candidate, page, token, score))
+            await session.commit()
+            continue
         await close(candidate)
     ranked.sort(key=lambda item: -item[3])
     chosen, repeats = group(ranked, region)
@@ -546,6 +565,9 @@ async def run_batch_scan(
             and entry[1].opportunity.kind.value not in kinds
         ):
             add_reason(metrics, "other_kind")
+        elif await already_listed(session, entry[1].opportunity):
+            candidate.status, candidate.reason = "duplicate", "same_title_and_deadline"
+            add_reason(metrics, "same_title_and_deadline")
         else:
             kept = await settle(
                 ctx,

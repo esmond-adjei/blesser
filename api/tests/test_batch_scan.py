@@ -260,3 +260,46 @@ def test_read_entry_trims_times_and_refuses_broken_answers():
         is None
     )
     assert extraction.read_entry("not json") is None
+
+
+def test_the_screen_rejects_a_page_only_when_both_call_answers_are_no():
+    from types import SimpleNamespace
+
+    from api.opportunities.screening import decide
+
+    def answers(page, apply):
+        return {
+            k: SimpleNamespace(choice=v, confidence=0.9)
+            for k, v in (("page", page), ("apply", apply))
+        }
+
+    assert decide(answers("general", "no"), "startup", 0.85).skip == "not_one_call"
+    assert decide(answers("general", "yes"), "startup", 0.85).skip is None
+    assert decide(answers("one_call", "no"), "startup", 0.85).skip is None
+
+
+def test_the_same_title_and_deadline_under_another_organization_is_listed_already(
+    world,
+):
+    pages, results, entries, _ = world
+    tag = "q" + uuid.uuid4().hex[:8]
+    urls = [f"https://{tag}-{n}.example/grant" for n in ("one", "two")]
+    for number, page in enumerate(urls):
+        pages[page] = html(f"{tag} Ankobra River Grant {'x' * number}")
+        entries[page] = entry(page, f"{tag} Ankobra River Grant")
+    entries[urls[1]]["opportunity"]["organization"] = "Accra Fund with the Ministry"
+
+    async def check():
+        async with SessionLocal() as session:
+            for page in urls:
+                results[:] = [{"url": page, "title": "Research grant", "snippet": ""}]
+                _, task = await scan_once(session)
+            assert not task.metrics.get("saved")
+            row = (
+                await session.execute(
+                    select(CrawlCandidate).where(CrawlCandidate.url == urls[1])
+                )
+            ).scalar_one()
+            assert row.status == "duplicate"
+
+    asyncio.run(check())

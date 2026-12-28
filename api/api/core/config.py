@@ -81,7 +81,7 @@ class Settings(BaseSettings):
     batch_max_extractions: int = 16
     batch_pages_per_call: int = 3
     batch_max_tokens: int = 8000
-    batch_read_seconds: float = 25.0
+    batch_read_seconds: float = 18.0
     planner_max_picks: int = 12
     # Each turn resends every earlier search result, so planner cost grows with turns.
     planner_max_turns: int = 6
@@ -126,7 +126,7 @@ class Settings(BaseSettings):
     # Raw bytes read per page before extraction.
     fetch_max_bytes: int = 2_000_000
     http_search_concurrency: int = 5
-    http_fetch_concurrency: int = 8
+    http_fetch_concurrency: int = 24
 
     # --- Worker and queue ---
     # Running tasks without a live worker for this long are requeued.

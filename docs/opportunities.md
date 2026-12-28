@@ -231,6 +231,19 @@ The database page cache is shared across tasks, workers and scans, including fai
 
 An agent no longer has to spend turns trying to save something when no useful leads remain. It stops after `DISCOVERY_NO_YIELD_TURNS` without a new save, default five, or `DISCOVERY_MAX_TURNS`, default twelve, and records a Saved/Skipped summary. The global `MAX_AGENT_TURNS` remains an additional ceiling. Explicit staff re-verification can still fetch a known opportunity and refresh its verified deadline.
 
+### Batch scans
+
+`SCAN_AGENT_MODE=batch` replaces the agent and the one-page-at-a-time pipeline in discovery scans (`opportunities/batch.py`). The default stays `planner`. "My sources" checks keep the agent.
+
+1. One model call writes `BATCH_QUERIES` (10) searches from the audience, region, focus notes and listing types. The searches run together.
+2. Results that look like an opportunity become candidates, along with opportunity links on the member's sites. A scan without focus notes or listing types also takes up to `BATCH_MAX_QUEUED` (20) of the crawler's waiting candidates.
+3. Up to `BATCH_MAX_PAGES` (60) pages are read together, at most six per host, for `BATCH_READ_SECONDS` (18). Slower reads finish in the background and are cached for the next scan.
+4. The usual triage runs, then Jev judges each page's audience, region and openness, and whether it is one call that can be applied to now; homepages, lists and news are rejected. Jev is always on in this mode when `TYPESAFE_API_KEY` is set. Pages are ranked by its answers, and pages with similar titles count as one call: only the best is extracted, the rest wait.
+5. The best `BATCH_MAX_EXTRACTIONS` (16) are extracted `BATCH_PAGES_PER_CALL` (3) at a time from trimmed text. A page left without a valid answer is retried alone.
+6. The model also says whether a page is the funder's own. Reposts on any site, not only listed aggregators, are followed to the official page, and wait for review when none is found.
+
+Saves go through the same grounding, dedupe and budget checks as the pipeline. `scan_tasks.metrics.stages` holds the seconds each stage took.
+
 ## Member scans
 
 A member's scan is about that member's request: their focus note, category, region and up to five sites.

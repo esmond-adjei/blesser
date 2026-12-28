@@ -384,7 +384,9 @@ def rule_out(candidate, reason: str, metrics: dict) -> None:
 
 
 def screen_out(candidate, screen, region: str, metrics: dict) -> None:
-    if screen.skip == "deadline_passed":
+    if screen.skip == "not_one_call":
+        candidate.status, candidate.reason = "rejected", screen.skip
+    elif screen.skip == "deadline_passed":
         candidate.status, candidate.reason = "closed", screen.skip
     elif screen.skip == "region_excluded":
         candidate.status = "new"

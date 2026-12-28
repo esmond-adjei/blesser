@@ -79,6 +79,24 @@ _NEVER_OFFICIAL = frozenset(
         "apps.apple.com",
         "googleads.g.doubleclick.net",
         "doubleclick.net",
+        # Newspapers and news portals.
+        "punchng.com",
+        "vanguardngr.com",
+        "guardian.ng",
+        "premiumtimesng.com",
+        "businessday.ng",
+        "dailytrust.com",
+        "theeagleonline.com.ng",
+        "ghanaweb.com",
+        "graphic.com.gh",
+        "myjoyonline.com",
+        "citinewsroom.com",
+        "3news.com",
+        "pulse.com.gh",
+        "yen.com.gh",
+        "newsghana.com.gh",
+        "modernghana.com",
+        "adomonline.com",
     }
 )
 
