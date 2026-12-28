@@ -1,3 +1,7 @@
+from unittest.mock import MagicMock
+
+import pytest
+
 from api.core import mailer
 from api.core.mail_layout import TAGLINE, Footer, Item, compose
 
@@ -46,3 +50,19 @@ def test_mail_without_footer_signs_off_with_the_tagline():
     mail = compose(to="a@example.com", subject="Hi", heading="Hello", paragraphs=["Body"])
     assert mail.text.endswith(TAGLINE + "\n")
     assert mail.html and TAGLINE in mail.html
+
+
+@pytest.mark.parametrize(("port", "kind", "upgrades"), [(465, "SMTP_SSL", 0), (587, "SMTP", 1)])
+def test_port_decides_how_the_connection_is_encrypted(monkeypatch, port, kind, upgrades):
+    used = {}
+    for name in ("SMTP", "SMTP_SSL"):
+        server = MagicMock()
+        server.return_value.__enter__.return_value = server
+        monkeypatch.setattr(mailer.smtplib, name, server)
+        used[name] = server
+    monkeypatch.setattr(mailer.settings, "smtp_port", port)
+    monkeypatch.setattr(mailer.settings, "smtp_starttls", True)
+    mailer._send_smtp(mailer.Mail(to="a@example.com", subject="Hi", text="Hello"))
+    assert [n for n, s in used.items() if s.called] == [kind]
+    assert used[kind].starttls.call_count == upgrades
+    assert used[kind].send_message.call_count == 1

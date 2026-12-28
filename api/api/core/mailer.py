@@ -3,9 +3,11 @@
 import asyncio
 import logging
 import smtplib
+import ssl
 import sys
 from dataclasses import dataclass
 from email.message import EmailMessage
+from functools import partial
 from pathlib import Path
 
 from api.core.config import settings
@@ -44,9 +46,13 @@ def build_message(mail: Mail) -> EmailMessage:
 
 def _send_smtp(mail: Mail) -> None:
     msg = build_message(mail)
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
-        if settings.smtp_starttls:
-            smtp.starttls()
+    # Port 465 is encrypted from the first byte; other ports upgrade with STARTTLS.
+    implicit = settings.smtp_port == 465
+    tls = ssl.create_default_context()
+    connect = partial(smtplib.SMTP_SSL, context=tls) if implicit else smtplib.SMTP
+    with connect(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
+        if settings.smtp_starttls and not implicit:
+            smtp.starttls(context=tls)
         if settings.smtp_username:
             smtp.login(settings.smtp_username, settings.smtp_password)
         smtp.send_message(msg)

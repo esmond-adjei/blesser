@@ -36,7 +36,7 @@ SMTP_HOST=smtp.postmarkapp.com
 SMTP_PORT=587
 SMTP_USERNAME=<server token>
 SMTP_PASSWORD=<server token>
-SMTP_STARTTLS=true
+SMTP_STARTTLS=true           # ignored on port 465, which is encrypted from the start
 APP_BASE_URL=https://app.yourdomain   # links in emails point here
 ```
 
