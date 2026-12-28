@@ -6,7 +6,7 @@ import { fonts } from "./fonts"
 import { SIZES, type ShareCard, type ShareFormat } from "./model"
 
 // Bump when the design changes so caches and ETags move on.
-const DESIGN_VERSION = "1"
+const DESIGN_VERSION = "2"
 const IMAGE_CACHE = "public, max-age=86400"
 const MAX_CACHED = 48
 const cache = new Map<string, Uint8Array>()

@@ -1,5 +1,6 @@
-import type { CSSProperties, ReactNode } from "react"
-import { C, artDataUri, markDataUri } from "./art"
+import type { CSSProperties } from "react"
+import { logoDataUri, schemeFor, type Scheme } from "./art"
+import { clothDataUri, type ClothSize } from "./cloth"
 import { SIZES, type ShareCard, type ShareFormat } from "./model"
 
 const DISPLAY = "Bricolage Grotesque"
@@ -12,19 +13,14 @@ const clamp = (lines: number): CSSProperties => ({ display: "block", lineClamp: 
 
 type Layout = {
   pad: number
-  gap: number
-  label: number
+  cloth: ClothSize
   title: number
   titleLines: number
-  offer: number
-  offerLines: number
-  org: number
+  body: number
   orgLines: number
-  pill: number
-  footer: number
-  mark: number
+  offerLines: number
+  date: number
   brand: number
-  hostSize: number
 }
 
 function layout(format: ShareFormat, card: ShareCard): Layout {
@@ -32,194 +28,103 @@ function layout(format: ShareFormat, card: ShareCard): Layout {
   if (format === "wide")
     return {
       pad: 56,
-      gap: 18,
-      label: 22,
-      title: fit(t, [[34, 58], [60, 50], [90, 42], [999, 38]]),
-      titleLines: 3,
-      offer: 26,
-      offerLines: card.offer.length > 70 ? 2 : 1,
-      org: 23,
-      orgLines: 1,
-      pill: 22,
-      footer: 88,
-      mark: 44,
-      brand: 26,
-      hostSize: 22,
+      cloth: { width: 420, height: 600, strips: 5, sunY: 0.48, sunR: 0.38 },
+      title: fit(t, [[26, 78], [44, 66], [64, 56], [90, 48], [999, 40]]),
+      titleLines: 5,
+      body: 25,
+      orgLines: 2,
+      offerLines: 2,
+      date: 34,
+      brand: 30,
     }
   if (format === "story")
     return {
-      pad: 88,
-      gap: 30,
-      label: 34,
-      title: fit(t, [[30, 100], [60, 86], [90, 74], [999, 64]]),
-      titleLines: 5,
-      offer: 42,
-      offerLines: 4,
-      org: 36,
+      pad: 80,
+      cloth: { width: 1080, height: 900, strips: 7, sunY: 0.5, sunR: 0.27 },
+      title: fit(t, [[26, 136], [44, 112], [64, 98], [90, 84], [999, 68]]),
+      titleLines: 6,
+      body: 42,
       orgLines: 2,
-      pill: 34,
-      footer: 168,
-      mark: 76,
-      brand: 42,
-      hostSize: 32,
+      offerLines: 3,
+      date: 56,
+      brand: 48,
     }
   return {
     pad: 64,
-    gap: 20,
-    label: 26,
-    title: fit(t, [[30, 74], [56, 64], [84, 56], [999, 50]]),
-    titleLines: 3,
-    offer: 32,
-    offerLines: 2,
-    org: 28,
+    cloth: { width: 1080, height: 450, strips: 9, sunY: 0.43, sunR: 0.155 },
+    title: fit(t, [[26, 104], [44, 88], [64, 74], [90, 62], [999, 52]]),
+    titleLines: 4,
+    body: 31,
     orgLines: 1,
-    pill: 26,
-    footer: 120,
-    mark: 60,
-    brand: 32,
-    hostSize: 26,
+    offerLines: 2,
+    date: 44,
+    brand: 38,
   }
 }
 
-/** Rough wrapped height of the text block, so the art can take what is left. */
-function textHeight(card: ShareCard, l: Layout, width: number): number {
-  const lines = (text: string, size: number, em: number, max: number) =>
-    text ? Math.min(max, Math.ceil((text.length * size * em) / (width * 0.9))) : 0
-  const title = lines(card.title, l.title, 0.56, l.titleLines) * l.title * 1.04
-  const offer = lines(card.offer, l.offer, 0.52, l.offerLines) * l.offer * 1.3
-  const org = lines(`Offered by ${card.organization}`, l.org, 0.5, l.orgLines) * l.org * 1.3
-  const blocks = [l.label * 1.2, title, offer, card.organization ? org : 0].filter(Boolean)
-  return blocks.reduce((a, b) => a + b, 0) + l.gap * (blocks.length - 1)
-}
-
-function Pill({ card, size }: { card: ShareCard; size: number }) {
-  if (!card.deadline) return null
+function Words({ card, l, scheme }: { card: ShareCard; l: Layout; scheme: Scheme }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: size * 0.45,
-        alignSelf: "flex-start",
-        padding: `${size * 0.42}px ${size * 0.8}px`,
-        borderRadius: 999,
-        background: card.closed ? C.separator : C.surface,
-        color: card.closed ? C.inkSecondary : C.ink,
-        fontFamily: TEXT,
-        fontWeight: 700,
-        fontSize: size,
-        lineHeight: 1,
-        boxShadow: "0 2px 10px rgba(20, 36, 28, 0.12)",
-      }}
-    >
-      <div style={{ width: size * 0.45, height: size * 0.45, borderRadius: 999, background: card.closed ? C.inkSecondary : C.sun }} />
-      {card.deadline}
-    </div>
-  )
-}
-
-function Text({ card, l }: { card: ShareCard; l: Layout }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: l.gap, minWidth: 0 }}>
-      <div style={{ display: "flex", fontFamily: TEXT, fontWeight: 700, fontSize: l.label, color: C.link }}>
-        {card.label}
-      </div>
-      <div style={{ ...clamp(l.titleLines), fontFamily: DISPLAY, fontWeight: 800, fontSize: l.title, lineHeight: 1.04, letterSpacing: -l.title * 0.02, color: C.ink }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: l.body * 0.7, minWidth: 0 }}>
+      <div style={{ ...clamp(l.titleLines), fontFamily: DISPLAY, fontWeight: 800, fontSize: l.title, lineHeight: 0.98, letterSpacing: -l.title * 0.03, color: scheme.ink }}>
         {card.title}
       </div>
-      {card.offer ? (
-        <div style={{ ...clamp(l.offerLines), fontFamily: TEXT, fontWeight: 600, fontSize: l.offer, lineHeight: 1.3, color: C.ink }}>{card.offer}</div>
-      ) : null}
       {card.organization ? (
-        <div style={{ ...clamp(l.orgLines), fontFamily: TEXT, fontWeight: 400, fontSize: l.org, lineHeight: 1.3, color: C.inkSecondary }}>
-          Offered by {card.organization}
-        </div>
+        <div style={{ ...clamp(l.orgLines), fontFamily: TEXT, fontWeight: 700, fontSize: l.body, lineHeight: 1.28, color: scheme.ink }}>{card.organization}</div>
+      ) : null}
+      {card.offer ? (
+        <div style={{ ...clamp(l.offerLines), fontFamily: TEXT, fontWeight: 400, fontSize: l.body, lineHeight: 1.28, color: scheme.quiet }}>{card.offer}</div>
       ) : null}
     </div>
   )
 }
 
-function Footer({ card, l }: { card: ShareCard; l: Layout }) {
+function Foot({ card, l, scheme }: { card: ShareCard; l: Layout; scheme: Scheme }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        height: l.footer,
-        flexShrink: 0,
-        padding: `0 ${l.pad}px`,
-        background: C.forest,
-        color: C.onForest,
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: l.mark * 0.32 }}>
-        <div style={{ display: "flex", padding: l.mark * 0.06, borderRadius: l.mark * 0.36, background: "rgba(255,255,255,0.14)" }}>
-          <img src={markDataUri(l.mark)} width={l.mark} height={l.mark} />
-        </div>
-        <div style={{ display: "flex", fontFamily: TEXT, fontWeight: 600, fontSize: l.brand, letterSpacing: -l.brand * 0.01 }}>
-          Found on&nbsp;<span style={{ fontFamily: DISPLAY, fontWeight: 800 }}>Blesser</span>
-        </div>
+    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", color: scheme.ink }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: l.date * 0.28 }}>
+        {card.deadline ? (
+          <div style={{ display: "flex", fontFamily: DISPLAY, fontWeight: 800, fontSize: l.date, lineHeight: 1, whiteSpace: "nowrap", letterSpacing: -l.date * 0.02 }}>{card.deadline}</div>
+        ) : null}
+        {card.label ? <div style={{ display: "flex", fontFamily: TEXT, fontWeight: 600, fontSize: l.body, lineHeight: 1 }}>{card.label}</div> : null}
       </div>
-      <div style={{ display: "flex", fontFamily: TEXT, fontWeight: 600, fontSize: l.hostSize, color: "rgba(255,255,255,0.78)" }}>{card.host}</div>
+      <div style={{ display: "flex", alignItems: "center", gap: l.brand * 0.3, fontFamily: DISPLAY, fontWeight: 800, fontSize: l.brand, lineHeight: 1 }}>
+        <img src={logoDataUri(l.brand * 1.3, scheme.dark)} width={l.brand * 1.3} height={l.brand * 1.3} />
+        {card.host}
+      </div>
     </div>
   )
 }
 
-function Frame({ format, children }: { format: ShareFormat; children: ReactNode }) {
-  const { width, height } = SIZES[format]
-  return <div style={{ display: "flex", flexDirection: "column", width, height, background: C.canvas, color: C.ink }}>{children}</div>
-}
-
-function Art({ card, shape, width, height, radius }: { card: ShareCard; shape: "banner" | "square"; width: number; height: number; radius: number }) {
-  return (
-    <img
-      src={artDataUri(card.seed, card.category, card.kind, shape, width, height)}
-      width={width}
-      height={height}
-      style={{ borderRadius: radius, flexShrink: 0 }}
-    />
-  )
-}
-
-/** The share image: kind and category, title, offer, "Offered by", deadline, art and the Blesser footer. */
+/** The share image: a cloth woven for this opportunity, then its title, offer and deadline. */
 export function ShareImage({ card, format }: { card: ShareCard; format: ShareFormat }) {
   const l = layout(format, card)
   const { width, height } = SIZES[format]
-  const inner = width - l.pad * 2
-
-  if (format === "wide") {
-    const art = height - l.footer - l.pad * 2
-    return (
-      <Frame format={format}>
-        <div style={{ display: "flex", flex: 1, padding: l.pad, gap: 48, alignItems: "center" }}>
-          <div style={{ display: "flex", flexDirection: "column", flex: 1, gap: 26, minWidth: 0, justifyContent: "center" }}>
-            <Text card={card} l={l} />
-            <Pill card={card} size={l.pill} />
-          </div>
-          <Art card={card} shape="square" width={art} height={art} radius={28} />
-        </div>
-        <Footer card={card} l={l} />
-      </Frame>
-    )
-  }
-
-  const artGap = format === "story" ? 64 : 40
-  const available = height - l.footer - l.pad * 1.8 - artGap
-  const [minArt, maxArt] = format === "story" ? [560, 1080] : [340, 560]
-  const artHeight = Math.round(Math.min(maxArt, Math.max(minArt, available - textHeight(card, l, inner) - 8)))
+  const scheme = schemeFor(card.category)
+  const wide = format === "wide"
   return (
-    <Frame format={format}>
-      <div style={{ display: "flex", flexDirection: "column", flex: 1, padding: l.pad, paddingBottom: l.pad * 0.8, gap: artGap }}>
-        <div style={{ display: "flex", position: "relative", width: inner, height: artHeight }}>
-          <Art card={card} shape={format === "story" ? "square" : "banner"} width={inner} height={artHeight} radius={format === "story" ? 44 : 32} />
-          <div style={{ display: "flex", position: "absolute", top: l.pill, left: l.pill }}>
-            <Pill card={card} size={l.pill} />
-          </div>
-        </div>
-        <Text card={card} l={l} />
+    <div style={{ display: "flex", position: "relative", width, height, background: scheme.ground }}>
+      <img
+        src={clothDataUri(card.seed, card.category, scheme.dye, l.cloth)}
+        width={l.cloth.width}
+        height={l.cloth.height}
+        style={{ position: "absolute", top: 0, right: wide ? l.pad : 0 }}
+      />
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          boxSizing: "border-box",
+          width: wide ? width - l.cloth.width - l.pad * 1.2 : width,
+          height,
+          padding: l.pad,
+          paddingTop: wide ? l.pad : l.cloth.height + l.pad * 0.3,
+          paddingBottom: format === "story" ? l.pad * 2.2 : l.pad,
+        }}
+      >
+        <Words card={card} l={l} scheme={scheme} />
+        <Foot card={card} l={l} scheme={scheme} />
       </div>
-      <Footer card={card} l={l} />
-    </Frame>
+    </div>
   )
 }
