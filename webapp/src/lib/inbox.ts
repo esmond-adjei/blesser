@@ -40,3 +40,21 @@ export function inboxSections(items: AppNotification[], now = new Date()): Inbox
   }
   return sections
 }
+
+const PLURAL: Record<string, string> = {
+  "Scan finished": "scans finished",
+  "Weekly scan finished": "weekly scans finished",
+  "Scan needs attention": "scans need attention",
+  "Weekly scan paused": "weekly scans paused",
+}
+
+/** What a line says. Repeats of a scan notice count the scans; other repeats give `times`. */
+export function entryText({ top, items }: Pick<InboxEntry, "top" | "items">): { title: string; body: string; times: number } {
+  const many = items.length > 1 ? PLURAL[top.title] : undefined
+  if (!many) return { title: top.title, body: top.body, times: items.length }
+  const body = top.body
+    .replace(/^Your (?:opportunity )?((?:weekly )?)scan (in .+?) didn['’]t /, "Your $1scans $2 didn't ")
+    .replace(/^Your (?:opportunity )?((?:weekly )?)scan /, "Each $1scan ")
+    .replace(/^A task in your opportunity scan /, "A task in each scan ")
+  return { title: `${items.length} ${many}`, body, times: 1 }
+}

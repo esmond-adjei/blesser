@@ -7,7 +7,7 @@ import { Button, cn } from "@blesser/ui"
 import * as api from "../lib/api"
 import type { AppNotification } from "../lib/api"
 import { formatAgo, formatDate } from "../lib/format"
-import { inboxSections, type InboxEntry } from "../lib/inbox"
+import { entryText, inboxSections, type InboxEntry } from "../lib/inbox"
 import { moveBetweenRows } from "../lib/rows"
 import { toastError } from "../lib/toast"
 import { Checkbox } from "../components/ui/checkbox"
@@ -216,6 +216,7 @@ function EntryRow({ entry, selecting, selected, onOpen, onToggle, onSelect, acti
   actionsFor: (items: AppNotification[]) => MenuAction[]
 }) {
   const { top, items, unread, splits } = entry
+  const { title, body: words, times } = entryText(entry)
   const [expanded, setExpanded] = React.useState(false)
   const id = React.useId()
   const kind = KIND[top.kind] ?? { icon: <NavIcon name="notifications" /> }
@@ -227,11 +228,11 @@ function EntryRow({ entry, selecting, selected, onOpen, onToggle, onSelect, acti
   const body = (
     <>
       <span className={cn("block wrap-anywhere", unread ? "text-headline text-ink" : "text-[15px] leading-[22px] text-ink-secondary")}>
-        {unread ? <span className="sr-only">Unread: </span> : null}{top.title}
+        {unread ? <span className="sr-only">Unread: </span> : null}{title}
       </span>
-      {top.body ? <span className="mt-0.5 block text-callout font-normal text-ink-secondary wrap-anywhere">{top.body}</span> : null}
+      {words ? <span className="mt-0.5 block text-callout font-normal text-ink-secondary wrap-anywhere">{words}</span> : null}
       <span className="mt-1 flex items-center gap-1 text-footnote text-ink-secondary">
-        {formatAgo(top.created_at)}{items.length > 1 ? `, ${items.length} times` : ""}
+        {formatAgo(top.created_at)}{times > 1 ? `, ${times} times` : ""}
         {splits && !selecting ? <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform motion-reduce:transition-none", open && "rotate-180")} /> : null}
       </span>
     </>
@@ -255,7 +256,7 @@ function EntryRow({ entry, selecting, selected, onOpen, onToggle, onSelect, acti
             checked={picked > 0 && picked < ids.length ? "indeterminate" : picked > 0}
             onCheckedChange={() => onToggle(ids)}
             onClick={(event) => event.stopPropagation()}
-            aria-label={`Select ${top.title}`}
+            aria-label={`Select ${title}`}
             className="mt-3"
           />
         </>
@@ -271,7 +272,7 @@ function EntryRow({ entry, selecting, selected, onOpen, onToggle, onSelect, acti
           >
             {body}
           </button>
-          <ActionMenuButton actions={actions} label={`More for ${top.title}`} className="relative z-10" />
+          <ActionMenuButton actions={actions} label={`More for ${title}`} className="relative z-10" />
         </>
       )}
     </div>
@@ -281,7 +282,7 @@ function EntryRow({ entry, selecting, selected, onOpen, onToggle, onSelect, acti
     <li>
       {selecting ? row : <ActionContextMenu actions={holdActions(items)}>{row}</ActionContextMenu>}
       {open ? (
-        <ul id={id} aria-label={top.title} className="pb-2">
+        <ul id={id} aria-label={title} className="pb-2">
           {items.map((n) => (
             <li key={n.id}>
               <ActionContextMenu actions={holdActions([n])}>
