@@ -66,7 +66,7 @@ class Announcement(BaseModel):
 
 class SiteContent(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    hero_title: str = Field(default="Find your next opportunity", max_length=300)
+    hero_title: str = Field(default="Find it before it closes.", max_length=300)
     hero_subtitle: str = Field(default="", max_length=1000)
     announcement: Announcement | None = None
 
