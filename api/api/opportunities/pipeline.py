@@ -163,12 +163,12 @@ async def claim_candidate(
     return row
 
 
-async def follow_aggregator(ctx, page, data, hosts, metrics: dict):
+async def follow_aggregator(ctx, page, data, hosts, metrics: dict, resolution=None):
     """Swap an aggregator post for the official page it links to, when one checks out.
 
     Returns the data to save and the extra save arguments: where it was found, and a
     hold for review when no official page was found."""
-    resolution = await resolve_official(
+    resolution = resolution or await resolve_official(
         page,
         title=data.title,
         organization=data.organization,
@@ -366,6 +366,121 @@ async def hand_off(
     return list(dict.fromkeys(urls))
 
 
+def rule_out(candidate, reason: str, metrics: dict) -> None:
+    candidate.status = (
+        "new"
+        if reason.startswith(("fetch_failed:", "region_guess:"))
+        else "closed"
+        if reason == "deadline_passed"
+        else "duplicate"
+        if "duplicate" in reason
+        else "rejected"
+    )
+    candidate.reason = reason
+    add_reason(
+        metrics,
+        reason.partition(":")[0] if reason.startswith("region_guess:") else reason,
+    )
+
+
+def screen_out(candidate, screen, region: str, metrics: dict) -> None:
+    if screen.skip == "deadline_passed":
+        candidate.status, candidate.reason = "closed", screen.skip
+    elif screen.skip == "region_excluded":
+        candidate.status = "new"
+        candidate.reason = "region_excluded:" + region.strip().casefold()
+    else:
+        candidate.status, candidate.reason = "new", screen.skip
+        candidate.category_hints = [screen.category]
+    add_reason(metrics, f"screen_{screen.skip}")
+
+
+async def settle(
+    ctx,
+    scan,
+    candidate,
+    token,
+    page,
+    result,
+    hosts,
+    metrics: dict,
+    *,
+    repost: bool = False,
+    resolution=None,
+) -> bool:
+    """Save one extraction or record why not. False when the claim was lost."""
+    session = ctx.session
+    if not result.relevant or result.opportunity is None:
+        candidate.status = "rejected"
+        candidate.reason = result.reason or "not_relevant"
+        add_reason(metrics, "not_relevant")
+        return True
+    if not result.region_eligible:
+        candidate.status = "new"
+        candidate.reason = "region_excluded:" + scan.region.strip().casefold()
+        add_reason(metrics, "region_excluded")
+        return True
+    data = result.opportunity
+    candidate.dedupe_key = await key_for(session, data.organization, data.title)
+    if data.category.value not in scan.categories:
+        candidate.status, candidate.reason = "new", "category_deferred"
+        candidate.category_hints = [data.category.value]
+        add_reason(metrics, "category_deferred")
+        return True
+    if await service.blocks_save(session, candidate.dedupe_key):
+        candidate.status, candidate.reason = "duplicate", "dedupe_key"
+        add_reason(metrics, "dedupe_key")
+        return True
+    if data.source_url != page.url:
+        candidate.status, candidate.reason = "rejected", "source_mismatch"
+        add_reason(metrics, "source_mismatch")
+        return True
+    record_fetch(ctx, page.url, page.text)
+    ctx.extraction_confidence = result.confidence
+    follow = {}
+    if repost or is_aggregator(page.url, hosts):
+        data, follow = await follow_aggregator(
+            ctx, page, data, hosts, metrics, resolution
+        )
+        if not await lock_claim(session, candidate, token):
+            return False
+    saved = await handle_save_opportunity(
+        data.model_dump(mode="json"), ctx, commit=False, **follow
+    )
+    if "error" in saved:
+        candidate.status, candidate.reason = "rejected", saved["error"]
+        add_reason(metrics, "grounding")
+        return True
+    candidate.status, candidate.reason = "extracted", result.reason
+    candidate.opportunity_id = saved["opportunity_id"]
+    created = int(saved["created"])
+    metrics["saved"] = metrics.get("saved", 0) + created
+    metrics["crawler_saved"] = metrics.get("crawler_saved", 0) + created
+    if candidate.source_id and created:
+        await credit_source(session, candidate.source_id)
+    return True
+
+
+async def expand_listing(session, candidate, page, metrics: dict) -> None:
+    """Record a listing page's links as candidates of their own."""
+    for item in page.metadata["links"]:
+        if item["url"] == candidate.url:
+            continue
+        added = await record_candidate(
+            session,
+            **item,
+            source_id=candidate.source_id,
+            category_hints=candidate.category_hints,
+        )
+        metrics["candidates_found"] = metrics.get("candidates_found", 0) + int(added)
+        if added and candidate.source_id:
+            await session.execute(
+                update(Source)
+                .where(Source.id == candidate.source_id)
+                .values(candidates_found=Source.candidates_found + 1)
+            )
+
+
 async def run_pipeline(
     session, task, scan, category: str, on_event=None, *, urls: list[str] | None = None
 ) -> dict:
@@ -444,43 +559,15 @@ async def run_pipeline(
             reason = await triage_page(session, candidate, page, service.today())
             candidate.content_hash = page.content_hash
             if reason is None and is_listing(page):
-                for item in page.metadata["links"]:
-                    if item["url"] != candidate.url:
-                        added = await record_candidate(
-                            session,
-                            **item,
-                            source_id=candidate.source_id,
-                            category_hints=candidate.category_hints,
-                        )
-                        metrics["candidates_found"] += int(added)
-                        if added and candidate.source_id:
-                            await session.execute(
-                                update(Source)
-                                .where(Source.id == candidate.source_id)
-                                .values(candidates_found=Source.candidates_found + 1)
-                            )
+                await expand_listing(session, candidate, page, metrics)
                 reason = "listing_expanded"
         if reason is not None:
             if page is None and not await lock_claim(session, candidate, token):
                 continue
-            candidate.status = (
-                "new"
-                if reason.startswith(("fetch_failed:", "region_guess:"))
-                else "closed"
-                if reason == "deadline_passed"
-                else "duplicate"
-                if "duplicate" in reason
-                else "rejected"
-            )
-            candidate.reason = reason
-            add_reason(
-                metrics,
-                reason.partition(":")[0]
-                if reason.startswith("region_guess:")
-                else reason,
-            )
-        elif not await cached_extraction(page, scan.region) and (
-            screened := (
+            rule_out(candidate, reason, metrics)
+        elif (
+            not await cached_extraction(page, scan.region)
+            and (
                 screen := await screen_page(
                     page,
                     category=category,
@@ -491,15 +578,7 @@ async def run_pipeline(
         ):
             if not await lock_claim(session, candidate, token):
                 continue
-            if screened == "deadline_passed":
-                candidate.status, candidate.reason = "closed", screened
-            elif screened == "region_excluded":
-                candidate.status = "new"
-                candidate.reason = "region_excluded:" + scan.region.strip().casefold()
-            else:
-                candidate.status, candidate.reason = "new", screened
-                candidate.category_hints = [screen.category]
-            add_reason(metrics, f"screen_{screened}")
+            screen_out(candidate, screen, scan.region, metrics)
         else:
             attempts += 1
             if candidate.source_id:
@@ -523,69 +602,10 @@ async def run_pipeline(
                     continue
                 if halted := await _halt_reason(ctx):
                     raise TaskHalted(halted)
-                if not result.relevant or result.opportunity is None:
-                    candidate.status, candidate.reason = (
-                        "rejected",
-                        result.reason or "not_relevant",
-                    )
-                    add_reason(metrics, "not_relevant")
-                elif not result.region_eligible:
-                    candidate.status, candidate.reason = (
-                        "new",
-                        "region_excluded:" + scan.region.strip().casefold(),
-                    )
-                    add_reason(metrics, "region_excluded")
-                else:
-                    data = result.opportunity
-                    candidate.dedupe_key = await key_for(
-                        session, data.organization, data.title
-                    )
-                    if data.category.value not in scan.categories:
-                        candidate.status, candidate.reason = "new", "category_deferred"
-                        candidate.category_hints = [data.category.value]
-                        add_reason(metrics, "category_deferred")
-                    elif await service.blocks_save(session, candidate.dedupe_key):
-                        candidate.status, candidate.reason = "duplicate", "dedupe_key"
-                        add_reason(metrics, "dedupe_key")
-                    elif data.source_url != page.url:
-                        candidate.status, candidate.reason = (
-                            "rejected",
-                            "source_mismatch",
-                        )
-                        add_reason(metrics, "source_mismatch")
-                    else:
-                        record_fetch(ctx, page.url, page.text)
-                        ctx.extraction_confidence = result.confidence
-                        follow = {}
-                        if is_aggregator(page.url, hosts):
-                            data, follow = await follow_aggregator(
-                                ctx, page, data, hosts, metrics
-                            )
-                            if not await lock_claim(session, candidate, token):
-                                continue
-                        saved = await handle_save_opportunity(
-                            data.model_dump(mode="json"), ctx, commit=False, **follow
-                        )
-                        if "error" in saved:
-                            candidate.status, candidate.reason = (
-                                "rejected",
-                                saved["error"],
-                            )
-                            add_reason(metrics, "grounding")
-                        else:
-                            candidate.status, candidate.reason = (
-                                "extracted",
-                                result.reason,
-                            )
-                            candidate.opportunity_id = saved["opportunity_id"]
-                            metrics["saved"] = metrics.get("saved", 0) + int(
-                                saved["created"]
-                            )
-                            metrics["crawler_saved"] = metrics.get(
-                                "crawler_saved", 0
-                            ) + int(saved["created"])
-                            if candidate.source_id and saved["created"]:
-                                await credit_source(session, candidate.source_id)
+                if not await settle(
+                    ctx, scan, candidate, token, page, result, hosts, metrics
+                ):
+                    continue
             except (ValueError, ValidationError) as exc:
                 if not await lock_claim(session, candidate, token):
                     continue

@@ -104,7 +104,9 @@ def _add_usage(usage: dict | None, turn: int) -> None:
         totals["output_tokens"] += usage.get("output_tokens", 0) or 0
 
 
-async def _chat_with_retry(provider, messages, system: str, tools, turn: int):
+async def _chat_with_retry(
+    provider, messages, system: str, tools, turn: int, max_tokens: int | None = None
+):
     """One model turn; transient failures retry LLM_TURN_RETRIES times with backoff."""
     attempts = max(settings.llm_turn_retries, 0) + 1
     deadline = settings.llm_call_deadline_seconds
@@ -119,7 +121,7 @@ async def _chat_with_retry(provider, messages, system: str, tools, turn: int):
                     messages=messages,
                     system=system,
                     tools=tools,
-                    max_tokens=settings.llm_max_tokens,
+                    max_tokens=max_tokens or settings.llm_max_tokens,
                 )
                 if deadline <= 0:
                     return await call

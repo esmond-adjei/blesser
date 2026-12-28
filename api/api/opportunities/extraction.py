@@ -1,4 +1,5 @@
 import json
+import re
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -102,7 +103,6 @@ async def cached_extraction(page: Page, region: str) -> dict | None:
 async def extract_page(
     page: Page, *, category: str, region: str, today: str
 ) -> Extraction:
-    cache_key = _cache_key(region)
     cached = await cached_extraction(page, region)
     if cached:
         return Extraction.model_validate_json(json.dumps(cached))
@@ -155,6 +155,13 @@ async def extract_page(
         )
     else:
         result = Extraction.model_validate_json(response.text)
+    await store_extraction(page, region, result)
+    return result
+
+
+async def store_extraction(
+    page: Page, region: str, result: Extraction, official: bool | None = None
+) -> None:
     from api.core.db import SessionLocal
     from api.opportunities.crawl_models import PageCache
 
@@ -164,8 +171,177 @@ async def extract_page(
             metadata = dict(row.metadata_json)
             metadata["extractions"] = {
                 **metadata.get("extractions", {}),
-                cache_key: result.model_dump(mode="json"),
+                _cache_key(region): result.model_dump(mode="json"),
             }
+            if official is not None:
+                metadata["official"] = official
             row.metadata_json = metadata
             await session.commit()
-    return result
+
+
+_FOCUS_WORDS = (
+    *_SIGNAL_WORDS,
+    "closing",
+    "open to",
+    "who can",
+    "award",
+    "stipend",
+    "cover",
+    "benefit",
+    "require",
+    "nationals",
+    "citizens",
+    "countr",
+)
+_YEAR = re.compile(r"\b20\d\d\b")
+
+
+def focused_text(page: Page, region: str = "", limit: int = 3500) -> str:
+    """The page's opening, then its lines most likely to state dates, eligibility or money."""
+    text = page.text.partition("\nStructured page data:\n")[0]
+    text = re.sub(r"\]\([^)]*\)", "]", text)
+    if len(text) <= limit:
+        return text
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    head, size = [], 0
+    while len(head) < len(lines) and size < limit * 0.45:
+        head.append(lines[len(head)][:900])
+        size += len(head[-1]) + 1
+    rest = lines[len(head) :]
+    words = {*_FOCUS_WORDS, *signal_words(region)}
+    scores = [
+        sum(w in line.lower() for w in words) + 2 * bool(_YEAR.search(line))
+        for line in rest
+    ]
+    kept = set()
+    for index in sorted(range(len(rest)), key=lambda i: (-scores[i], i)):
+        if not scores[index] or size >= limit:
+            break
+        kept.add(index)
+        size += min(len(rest[index]), 700) + 1
+    return "\n".join(head + [rest[i][:700] for i in sorted(kept)])
+
+
+_BATCH_PROMPT = (
+    "For each supplied page extract its one named, currently open opportunity. Call "
+    "extract_opportunities once, with one entry per page. relevant=false means a "
+    "generic page, a list of many, a closed call or no opportunity. "
+    "region_eligible=false means a real opportunity excludes the target region. When "
+    "either is false set opportunity to null. official=true only when the page is on "
+    "the site of the organization that funds or runs the opportunity; news sites, "
+    "blogs and listing sites that repost it are official=false. title is the "
+    "scheme's own name, never a news headline. organization is the funder or host, "
+    "not the site. Assign the actual audience category. Never invent facts. deadline "
+    "is yyyy-mm-dd and only when stated; use empty strings or lists for missing "
+    "fields. url and source_url must equal the page's url. Preserve country "
+    "restrictions. confidence measures certainty of openness, eligibility and "
+    "fields. Write tersely: summary at most 2 sentences, eligibility and benefits at "
+    "most 40 words each, at most 6 requirements and 5 tags, reason at most 12 words. "
+)
+
+
+def _batch_schema() -> dict:
+    entry = extraction_schema()
+    defs = entry.pop("$defs", {})
+    entry["properties"] = {
+        "url": {"type": "string"},
+        "official": {"type": "boolean"},
+        **entry["properties"],
+    }
+    entry["required"] = list(entry["properties"])
+    return {
+        "type": "object",
+        "properties": {"pages": {"type": "array", "items": entry}},
+        "required": ["pages"],
+        "additionalProperties": False,
+        "$defs": defs,
+    }
+
+
+def _unwrapped(value):
+    """Some models send nested JSON as a string."""
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return None
+    return value
+
+
+def read_entry(entry) -> tuple[str, bool, Extraction] | None:
+    entry = _unwrapped(entry)
+    if not isinstance(entry, dict):
+        return None
+    entry = dict(entry)
+    url, official = str(entry.pop("url", "")), entry.pop("official", False) is True
+    entry["opportunity"] = _unwrapped(entry.get("opportunity"))
+    if isinstance(entry["opportunity"], dict):
+        found = entry["opportunity"]
+        found["deadline"] = re.sub(
+            r"^(\d{4}-\d\d-\d\d)T.*$", r"\1", str(found.get("deadline") or "")
+        )
+    try:
+        return url, official, Extraction.model_validate_json(json.dumps(entry))
+    except ValueError:
+        return None
+
+
+async def extract_pages(
+    pages: list[Page], *, region: str, today: str
+) -> dict[str, tuple[bool, Extraction]]:
+    """{url: (official, extraction)} from one request; pages without a valid answer are left out."""
+    response = await _chat_with_retry(
+        get_provider(),
+        [
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "region": region,
+                        "today": today,
+                        "pages": [
+                            {
+                                "url": page.url,
+                                "title": page.title,
+                                "deadline_dates": [
+                                    d.isoformat()
+                                    for d in deadline_dates(page.text, page.metadata)
+                                ],
+                                "page_text": focused_text(page, region),
+                            }
+                            for page in pages
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+            }
+        ],
+        _BATCH_PROMPT + UNTRUSTED_CONTENT_RULE,
+        [
+            {
+                "name": "extract_opportunities",
+                "description": "Return one entry per supplied page.",
+                "parameters": _batch_schema(),
+                "strict": True,
+            }
+        ],
+        0,
+        max_tokens=settings.batch_max_tokens,
+    )
+    _add_usage(response.usage, 1)
+    answer = (
+        response.tool_calls[0].arguments
+        if response.tool_calls
+        else _unwrapped(response.text)
+    )
+    entries = _unwrapped(answer.get("pages")) if isinstance(answer, dict) else None
+    by_url = {page.url: page for page in pages}
+    found = {}
+    for entry in entries if isinstance(entries, list) else []:
+        read = read_entry(entry)
+        if read is None or read[0] not in by_url:
+            continue
+        url, official, result = read
+        found[url] = (official, result)
+        await store_extraction(by_url[url], region, result, official)
+    return found

@@ -94,7 +94,8 @@ def decide(answers: dict, category: str, threshold: float) -> Screen:
 
 
 async def screen_page(page: Page, *, category: str, region: str, today: str) -> Screen:
-    if not settings.screen_with_jev or not settings.typesafe_api_key:
+    wanted = settings.screen_with_jev or settings.scan_agent_mode == "batch"
+    if not wanted or not settings.typesafe_api_key:
         return Screen()
     try:
         async with AsyncTypeSafeClient(api_key=settings.typesafe_api_key) as client:

@@ -119,6 +119,8 @@ async def run_discover_opportunities(
     # Member scans and scheduled checks of a member's sources serve one member.
     member = (scan.kind or "member") != "sweep"
     metrics = task.metrics or {}
+    if settings.scan_agent_mode == "batch" and scan.kind != "sources":
+        return await _run_batch(session, task, scan, category, member, on_event)
     if not member and not metrics.get("pipeline_complete"):
         await run_pipeline(session, task, scan, category, on_event)
         task.metrics = {**(task.metrics or {}), "pipeline_complete": True}
@@ -202,6 +204,31 @@ async def run_discover_opportunities(
             f"{metrics.get('crawler_saved', 0)} new saves.\n" + result["final_text"]
         ),
     }
+
+
+async def _run_batch(session, task, scan, category, member, on_event) -> dict:
+    from api.opportunities.batch import run_batch_scan
+
+    result = (task.metrics or {}).get("agent_result")
+    if result is None:
+        result = await run_batch_scan(
+            session,
+            task,
+            scan,
+            category,
+            focus=_focus(scan, task),
+            member_hosts=await member_only_hosts(
+                session, list(scan.sites or []) if member else []
+            ),
+            on_event=on_event,
+        )
+        task.metrics = {
+            **(task.metrics or {}),
+            "agent_result": result,
+            "pipeline_complete": True,
+        }
+        await session.commit()
+    return result
 
 
 def _focus(scan, task) -> str:

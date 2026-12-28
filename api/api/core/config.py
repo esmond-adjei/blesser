@@ -73,7 +73,15 @@ class Settings(BaseSettings):
     discovery_no_yield_turns: int = 5
     reverify_max_turns: int = 8
     # "planner": the scan agent only searches and queues pages; the pipeline reads them.
+    # "batch": one call writes the searches, then pages are read and extracted together.
     scan_agent_mode: str = "planner"
+    batch_queries: int = 10
+    batch_max_pages: int = 60
+    batch_max_queued: int = 20
+    batch_max_extractions: int = 16
+    batch_pages_per_call: int = 3
+    batch_max_tokens: int = 8000
+    batch_read_seconds: float = 25.0
     planner_max_picks: int = 12
     # Each turn resends every earlier search result, so planner cost grows with turns.
     planner_max_turns: int = 6
