@@ -43,7 +43,7 @@ const description = teaser
   {
     teaser && card && countdown && (
       <article class="wrap-anywhere">
-        <DetailHeader title={teaser.title} organization={teaser.organization} deadline={card.deadline || "No deadline listed"} countdown={countdown} />
+        <DetailHeader seed={teaser.seed} category={teaser.category} title={teaser.title} organization={teaser.organization} deadline={card.deadline || "No deadline listed"} countdown={countdown} />
         <div class="site-container pt-8 lg:pt-10">
           <div class="flex max-w-reading flex-col gap-8">
             {teaser.benefits && (

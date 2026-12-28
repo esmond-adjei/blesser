@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react"
 import { logoDataUri, schemeFor, type Scheme } from "./art"
-import { clothDataUri, type ClothSize } from "./cloth"
+import type { ClothSize } from "@blesser/ui"
+import { clothDataUri } from "./cloth"
 import { SIZES, type ShareCard, type ShareFormat } from "./model"
 
 const DISPLAY = "Bricolage Grotesque"
