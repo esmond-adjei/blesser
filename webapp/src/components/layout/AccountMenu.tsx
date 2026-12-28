@@ -1,10 +1,10 @@
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { Bell, BellDot, Info, LogOut, Search, Settings } from "lucide-react"
+import { Bell, BellDot, Info, LogOut, Search, Settings, ShieldCheck } from "lucide-react"
 import { cn } from "@blesser/ui"
 import { useAuth } from "../../lib/auth"
 import { accountName, initials } from "../../lib/format"
-import { SITE_URL } from "../../lib/site"
+import { ADMIN_URL, SITE_URL } from "../../lib/site"
 import { THEME_MODES, useTheme, parseTheme } from "../../lib/theme"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu"
 import { useIndicator } from "../ui/indicator"
@@ -41,6 +41,7 @@ export function AccountMenu({ variant = "sidebar" }: { variant?: "sidebar" | "co
         {phone ? <DropdownMenuItem onSelect={() => navigate("/notifications")}>{unread ? <BellDot strokeWidth={1.75} /> : <Bell strokeWidth={1.75} />} Notifications{unread ? <span className="ml-auto text-footnote text-ink-secondary tabular-nums">{unread}</span> : null}</DropdownMenuItem> : null}
         {phone ? <DropdownMenuItem onSelect={() => setSearching(true)}><Search strokeWidth={1.75} /> Search everything</DropdownMenuItem> : null}
         <DropdownMenuItem onSelect={() => navigate("/settings")}><Settings strokeWidth={1.75} /> Settings</DropdownMenuItem>
+        {user?.staff && ADMIN_URL ? <DropdownMenuItem asChild><a href={ADMIN_URL} target="_blank" rel="noopener"><ShieldCheck strokeWidth={1.75} /> Admin</a></DropdownMenuItem> : null}
         <DropdownMenuSeparator />
         <ThemeToggle />
         {SITE_URL && <DropdownMenuItem asChild><a href={`${SITE_URL}/about`} target="_blank" rel="noopener"><Info strokeWidth={1.75} /> About Blesser</a></DropdownMenuItem>}

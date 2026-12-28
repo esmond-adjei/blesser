@@ -1268,3 +1268,12 @@ def test_scan_targets_exactly_one_audience():
     c = client(user(), "app")
     assert c.post("/api/app/scans", json={}).status_code == 422
     assert c.post("/api/app/scans", json={"categories": ["startup", "student"]}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("role", "verified", "staff"),
+    [("member", True, False), ("editor", True, True), ("admin", False, False)],
+)
+def test_only_verified_staff_are_marked_as_staff(role, verified, staff):
+    me = client(user(role, verified=verified), "app").get("/api/app/auth/me").json()
+    assert me["staff"] is staff

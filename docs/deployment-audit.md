@@ -35,7 +35,7 @@ The source of truth is `api/api/core/config.py`, with names documented in `api/.
 | Research | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`, optional `LLM_BASE_URL`; search provider keys through configured search settings. Verify actual enabled adapters, not stale prose. |
 | Scheduled work | Opportunity sweep email and interval, crawler limits, notification delivery settings |
 | Optional identity and push | Google OAuth client and secret with exact callback URLs; stable VAPID keys and subject |
-| Member build | `VITE_API_URL` empty for same-origin, `VITE_SITE_URL` points to the public site |
+| Member build | `VITE_API_URL` empty for same-origin, `VITE_SITE_URL` points to the public site, `VITE_ADMIN_URL` to the admin console |
 | Public site runtime | `API_INTERNAL_URL=http://api:8000`, public `PUBLIC_APP_URL`, `SITE_URL`, optional `CONTACT_EMAIL` |
 
 Preserve original encryption keys. In development, `api/api/applicant_kit/encryption.py` may create `.dev-secrets-key` under uploads. If existing data used that fallback, changing to a new production key requires a tested data re-encryption procedure. Preserve the original fallback securely for migration rather than silently replacing it. Do not commit it.

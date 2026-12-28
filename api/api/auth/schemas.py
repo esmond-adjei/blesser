@@ -46,6 +46,8 @@ class UserOut(BaseModel):
     # False for accounts created through a sign-in provider only.
     has_password: bool = True
     feed_set_up: bool = False
+    # Can sign in to the admin console, so the app links to it.
+    staff: bool = False
 
 
 class OAuthStartIn(BaseModel):

@@ -15,6 +15,7 @@ export interface AuthUser {
   has_password: boolean
   /** True once the member finished or skipped the feed setup. */
   feed_set_up: boolean
+  staff?: boolean
 }
 
 export interface AuthTokens {

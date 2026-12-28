@@ -1,8 +1,7 @@
 import * as React from "react"
 import { Button, Field, Input } from "@blesser/ui"
-import { DateField } from "../../../webapp/src/components/ui/date-field"
+import { DateField, Select } from "@blesser/ui/controls"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../webapp/src/components/ui/dialog"
-import { Select } from "../../../webapp/src/components/ui/select"
 import type { ApplicationStatus, NewApplication, PageDetails } from "../shared/types"
 import { STATUSES, deadlineText } from "./statuses"
 

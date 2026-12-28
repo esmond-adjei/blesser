@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Button, DaysSun, daysUntil } from "@blesser/ui"
-import { Select } from "../../../webapp/src/components/ui/select"
+import { Select } from "@blesser/ui/controls"
 import type { ApplicationStatus, NewApplication, PageDetails, Review, TrackedApplication } from "../shared/types"
 import { send } from "../shared/ui"
 import { SaveDialog } from "./SaveDialog"

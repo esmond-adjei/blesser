@@ -7,8 +7,6 @@
 
 @source "./";
 @source "../../webapp/src/components/ui";
-@source "../../webapp/src/components/calendar/MonthGrid.tsx";
-@source "../../webapp/src/components/auth/ClimbScene.tsx";
 
 @layer base {
   * {

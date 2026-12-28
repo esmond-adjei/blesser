@@ -34,6 +34,7 @@ def to_user_out(user: auth_models.User) -> dict:
         "email_verified": user.email_verified_at is not None,
         "has_password": not user.password_hash.startswith("!"),
         "feed_set_up": user.feed_setup_at is not None,
+        "staff": is_staff(user),
     }
 
 
@@ -259,12 +260,14 @@ async def delete_account(session, user_id: str, password: str) -> dict:
     return {"status": "account deleted"}
 
 
+def is_staff(user) -> bool:
+    return user.role in ("editor", "admin") and user.email_verified_at is not None
+
+
 def check_account(user, audience="app"):
     if user.disabled_at is not None:
         raise ForbiddenError("Account is disabled.")
-    if audience == "admin" and (
-        user.role not in ("editor", "admin") or user.email_verified_at is None
-    ):
+    if audience == "admin" and not is_staff(user):
         raise ForbiddenError("Verified staff access required.")
 
 
