@@ -6,6 +6,11 @@
 @import "@blesser/ui/motion.css";
 
 @layer base {
+  :root {
+    /* The phone in the app pictures, dark in both themes. */
+    --device: #14241c;
+  }
+
   * {
     @apply border-separator;
   }

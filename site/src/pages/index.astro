@@ -18,10 +18,8 @@ import trackPhoneLight from "../assets/app/track-phone-light.webp"
 import trackPhoneDark from "../assets/app/track-phone-dark.webp"
 import kitLight from "../assets/app/kit-light.webp"
 import kitDark from "../assets/app/kit-dark.webp"
-import kitPhoneLight from "../assets/app/kit-phone-light.webp"
-import kitPhoneDark from "../assets/app/kit-phone-dark.webp"
 import Base from "../layouts/Base.astro"
-import AppShot from "../components/AppShot.astro"
+import AppStage from "../components/AppStage.astro"
 import HomeSection from "../components/HomeSection.astro"
 import OpportunityList from "../components/OpportunityList.astro"
 import Illustration from "../components/Illustration.astro"
@@ -101,10 +99,11 @@ const publicCollections = collections instanceof ApiError ? [] : collections.fil
         Tell Blesser what you're looking for, and hear about it when a new grant, scholarship or fellowship fits.
       </p>
     </div>
-    <AppShot
-      shot={{ light: findLight, dark: findDark }}
-      phone={{ light: findPhoneLight, dark: findPhoneDark }}
-      alt="Opportunities in Blesser, soonest deadline first, with a master's scholarship open beside the list."
+    <AppStage
+      ground="forest"
+      window={{ light: findLight, dark: findDark, alt: "Opportunities in Blesser, soonest deadline first, with a master's scholarship open beside the list." }}
+      phone={{ light: findPhoneLight, dark: findPhoneDark, alt: "The list of opportunities on a phone." }}
+      pair
       class="mt-8 md:mt-10"
     />
   </section>
@@ -116,10 +115,10 @@ const publicCollections = collections instanceof ApiError ? [] : collections.fil
         Need something more specific, like funding for climate research? Ask for it in your own words, and Blesser searches the web for you.
       </p>
     </div>
-    <AppShot
-      shot={{ light: scanLight, dark: scanDark }}
-      phone={{ light: scanPhoneLight, dark: scanPhoneDark }}
-      alt="A finished search for research funding in climate, farming and health, with five opportunities found."
+    <AppStage
+      ground="sun"
+      window={{ light: scanLight, dark: scanDark, alt: "A finished search for research funding in climate, farming and health, with five opportunities found." }}
+      phone={{ light: scanPhoneLight, dark: scanPhoneDark, alt: "A finished search for research funding on a phone, with five opportunities found." }}
     />
   </section>
 
@@ -130,31 +129,26 @@ const publicCollections = collections instanceof ApiError ? [] : collections.fil
         Found a few worth applying for? Follow each one from saved to accepted, tick off what it needs, and get a reminder before it closes.
       </p>
     </div>
-    <AppShot
-      shot={{ light: trackLight, dark: trackDark }}
-      phone={{ light: trackPhoneLight, dark: trackPhoneDark }}
-      alt="Applications on a board, moving from saved and preparing to submitted, interview and decision."
+    <AppStage
+      ground="bloom"
+      window={{ light: trackLight, dark: trackDark, alt: "Applications on a board, moving from saved and preparing to submitted, interview and decision." }}
+      phone={{ light: trackPhoneLight, dark: trackPhoneDark, alt: "Two applications being prepared, on a phone, with how much of each is done." }}
       class="mt-8 md:mt-10"
     />
   </section>
 
-  <section aria-labelledby="kit" class="site-container pt-20 md:pt-32">
-    <div class="grid items-center gap-8 sm:grid-cols-2 sm:rounded-xl sm:bg-forest-soft sm:px-10 sm:pt-12 lg:gap-16 lg:px-16">
-      <div class="sm:order-2 sm:pb-12">
-        <h2 id="kit" class="m-0 type-title-1 text-ink">Write it once.</h2>
-        <p class="m-0 mt-4 max-w-[46ch] text-lg leading-7 text-ink-secondary">
-          How many forms have asked you the same question? Keep your best answers, your CV and your details together, ready for the next one.
-        </p>
-      </div>
-      <div class="sm:mx-auto sm:h-[520px] sm:w-full sm:max-w-[340px] sm:overflow-hidden">
-        <AppShot
-          shot={{ light: kitLight, dark: kitDark }}
-          phone={{ light: kitPhoneLight, dark: kitPhoneDark }}
-          alt="Saved answers in the Apply kit, starting with Why do you want this fellowship?"
-          class="sm:rounded-b-none sm:border-b-0"
-        />
-      </div>
+  <section aria-labelledby="kit" class="site-container grid items-center gap-8 pt-20 md:pt-32 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
+    <div class="lg:order-2">
+      <h2 id="kit" class="m-0 type-title-1 text-ink">Write it once.</h2>
+      <p class="m-0 mt-4 max-w-[46ch] text-lg leading-7 text-ink-secondary">
+        How many forms have asked you the same question? Keep your best answers, your CV and your details together, ready for the next one.
+      </p>
     </div>
+    <AppStage
+      ground="soft"
+      phone={{ light: kitLight, dark: kitDark, alt: "Saved answers in the Apply kit on a phone, starting with Why do you want this fellowship?" }}
+      class="sm:h-[484px]"
+    />
   </section>
 
   {failed && <ApiErrorSection />}

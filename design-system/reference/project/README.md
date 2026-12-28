@@ -84,7 +84,7 @@ The logo has three animations. Only its own parts move (the three steps, the sun
 
 ## The three surfaces
 
-- **Public site**: editorial and generous. The homepage pitches the member app with real screens of it (`AppShot`, light and dark, with closer crops for phones), taken from a made-up member and never a real account. Main buttons are forest. Lists have rules between rows, not cards. Signed-out visitors can browse everything public and are invited to create an account.
+- **Public site**: editorial and generous. The homepage pitches the member app with real screens of it, taken from a made-up member and never a real account. Each sits in a window or phone on an `AppStage`: one solid brand colour per section with a quiet tone-on-tone pattern of the logo's steps, light and dark. Phones show the phone alone. Main buttons are forest. Lists have rules between rows, not cards. Signed-out visitors can browse everything public and are invited to create an account.
 - **Member app**: calm and quiet. It loads `@blesser/ui/calm.css` after the tokens for a softer palette. Main buttons are forest, never sun; only the Assistant's sun stays bright. Lists sit on the surface with rules between rows, the selected menu item has a pale forest fill, and countdowns appear wherever a deadline does. The deadline calendar is a view of Applications, not a page. Inputs come from `webapp/src/components/ui` (select, combobox, date field, radio, country select).
 - **Admin console**: the same tokens at higher density. Tables over cards, `callout` cell text, `code` for ids and traces, `critical` for hide and delete. Publication state uses chips: Draft (neutral), In review (`sun`), Published (`forest`), Hidden (`critical`).
 

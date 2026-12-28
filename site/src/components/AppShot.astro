@@ -1,38 +1,19 @@
 ---
 import type { ImageMetadata } from "astro"
-import { cn } from "@blesser/ui"
 
-interface Shot {
+export interface Shot {
   light: ImageMetadata
   dark: ImageMetadata
-}
-interface Props {
-  shot: Shot
-  /** A closer crop, shown below the sm breakpoint. */
-  phone?: Shot
   alt: string
-  class?: string
 }
-const { shot, phone, alt, class: className } = Astro.props
-const themes = [
-  { key: "light", show: "dark:hidden" },
-  { key: "dark", show: "hidden dark:block" },
-] as const
+const { light, dark, alt } = Astro.props as Shot
 ---
 
 {
-  themes.map(({ key, show }) => (
-    <picture class={show}>
-      {phone && <source media="(max-width: 639px)" srcset={phone[key].src} width={phone[key].width} height={phone[key].height} />}
-      <img
-        src={shot[key].src}
-        width={shot[key].width}
-        height={shot[key].height}
-        alt={alt}
-        loading="lazy"
-        decoding="async"
-        class={cn("block h-auto w-full rounded-lg border border-separator", className)}
-      />
-    </picture>
+  [
+    { image: light, show: "dark:hidden" },
+    { image: dark, show: "hidden dark:block" },
+  ].map(({ image, show }) => (
+    <img src={image.src} width={image.width} height={image.height} alt={alt} loading="lazy" decoding="async" class:list={["h-auto w-full", show]} />
   ))
 }
