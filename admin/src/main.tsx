@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
+import { TooltipProvider } from "@blesser/ui/controls";
 import favicon from "@blesser/ui/logos/blesser-mark.svg";
 import { AuthProvider } from "./lib/auth";
 import { ApiError } from "./lib/api";
@@ -33,13 +34,22 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <AuthProvider>
-        <App />
+        <TooltipProvider>
+          <App />
+        </TooltipProvider>
       </AuthProvider>
       <Toaster
         position="bottom-right"
         theme="system"
-        closeButton
         toastOptions={{
+          actionButtonStyle: {
+            height: 32,
+            padding: "0 14px",
+            borderRadius: 999,
+            background: "var(--forest)",
+            color: "var(--on-forest)",
+            fontSize: 13,
+          },
           style: {
             background: "var(--surface-raised)",
             color: "var(--ink)",

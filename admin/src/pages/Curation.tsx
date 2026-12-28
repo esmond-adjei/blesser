@@ -1,17 +1,29 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Button, Chip, Field, Select, Textarea } from "@blesser/ui";
+import { Button, Chip, Field, Textarea } from "@blesser/ui";
+import { DateField, Select } from "@blesser/ui/controls";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import * as api from "../lib/api";
+import {
+  AUDIENCES,
+  KINDS,
+  VISIBILITY,
+  optionsOf,
+  withAny,
+} from "../lib/labels";
 import { parseFilter } from "../lib/schema";
 import {
+  CheckRow,
   Confirm,
   MutationError,
   PageHeader,
   Panel,
   QueryState,
   useAction,
-  Segmented,
+  SearchBox,
+  SwitchRow,
+  Tabs,
 } from "../components/shared";
 
 const emptyCollection: api.CollectionInput = {
@@ -25,9 +37,10 @@ const emptyCollection: api.CollectionInput = {
   published: false,
 };
 export default function Curation() {
-  const [tab, setTab] = useState<"collections" | "featured" | "homepage">(
-    "collections",
-  );
+  const [params, setParams] = useSearchParams();
+  const tab =
+    (["featured", "homepage"] as const).find((t) => t === params.get("tab")) ??
+    "collections";
   const [editing, setEditing] = useState<api.Collection | "new" | null>(null);
   const collections = useQuery({
     queryKey: ["collections"],
@@ -38,48 +51,45 @@ export default function Curation() {
     <>
       <PageHeader
         title="Curation"
-        description="Choose the collections, featured order and words people see first."
         action={
           tab === "collections" ? (
             <Button
               variant="primary"
+              iconOnly
               icon={<Plus />}
+              aria-label="Create collection"
+              data-tooltip="Create collection"
               onClick={() => setEditing("new")}
-            >
-              Create collection
-            </Button>
+            />
           ) : undefined
         }
-      />
-      <Segmented
-        label="Curation sections"
-        value={tab}
-        onChange={setTab}
-        options={[
-          ["collections", "Collections"],
-          ["featured", "Featured"],
-          ["homepage", "Homepage"],
-        ]}
+        tabs={
+          <Tabs
+            label="Sections"
+            value={tab}
+            onChange={(next) => setParams({ tab: next })}
+            options={[
+              ["collections", "Collections"],
+              ["featured", "Featured"],
+              ["homepage", "Homepage"],
+            ]}
+          />
+        }
       />
       {tab === "collections" && (
         <QueryState
           query={collections}
           empty={!collections.data?.length}
           emptyTitle="No collections yet"
-          emptyDescription="Group listings into a collection and it will appear on the public site once published."
         >
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Collection</th>
-                  <th>Audience</th>
-                  <th>Selection</th>
-                  <th>Position</th>
-                  <th>Visibility</th>
-                  <th>
-                    <span className="sr-only">Actions</span>
-                  </th>
+                  <th>Shown to</th>
+                  <th>Contains</th>
+                  <th>Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -90,47 +100,28 @@ export default function Curation() {
                     <tr key={collection.id}>
                       <td>
                         <button
-                          className="table-title"
+                          className="row-open"
                           onClick={() => setEditing(collection)}
                         >
                           {collection.title}
                         </button>
-                        <span className="subline">/{collection.slug}</span>
                       </td>
-                      <td data-label="Audience">
-                        <Chip
-                          tone={
-                            collection.audience === "members"
-                              ? "info"
-                              : "neutral"
-                          }
-                        >
-                          {collection.audience === "members"
-                            ? "Members only"
-                            : "Public"}
-                        </Chip>
+                      <td data-label="Shown to">
+                        {collection.audience === "members"
+                          ? "Members only"
+                          : "Everyone"}
                       </td>
-                      <td data-label="Selection">
+                      <td data-label="Contains">
                         {collection.filter
-                          ? "Saved filter"
-                          : `${collection.item_ids.length} hand-picked`}
+                          ? "Chosen by filter"
+                          : `${collection.item_ids.length} picked`}
                       </td>
-                      <td data-label="Position">{collection.position}</td>
-                      <td data-label="Visibility">
+                      <td data-label="Status">
                         <Chip
                           tone={collection.published ? "forest" : "neutral"}
                         >
                           {collection.published ? "Published" : "Draft"}
                         </Chip>
-                      </td>
-                      <td>
-                        <Button
-                          size="sm"
-                          aria-label={`Edit ${collection.title}`}
-                          onClick={() => setEditing(collection)}
-                        >
-                          Edit
-                        </Button>
                       </td>
                     </tr>
                   ))}
@@ -139,10 +130,18 @@ export default function Curation() {
           </div>
         </QueryState>
       )}
-      {tab === "featured" && <Featured />}
+      {tab === "featured" && (
+        <div className="page-pad">
+          <Featured />
+        </div>
+      )}
       {tab === "homepage" && (
         <QueryState query={site} empty={false}>
-          {site.data && <Homepage initial={site.data} />}
+          {site.data && (
+            <div className="page-pad">
+              <Homepage initial={site.data} />
+            </div>
+          )}
         </QueryState>
       )}
       {editing && (
@@ -154,6 +153,24 @@ export default function Curation() {
       )}
     </>
   );
+}
+/** The filter as two menus, or null when it holds anything they can't show. */
+function readSimple(text: string) {
+  try {
+    const value = parseFilter(text) ?? {};
+    const plain = Object.entries(value).every(
+      ([key, v]) =>
+        (key === "category" || key === "kind") && typeof v === "string",
+    );
+    return plain
+      ? {
+          category: String(value.category ?? ""),
+          kind: String(value.kind ?? ""),
+        }
+      : null;
+  } catch {
+    return null;
+  }
 }
 function CollectionEditor({
   initial,
@@ -171,6 +188,14 @@ function CollectionEditor({
   const [filter, setFilter] = useState(
     initial.filter ? JSON.stringify(initial.filter, null, 2) : "{}",
   );
+  const [raw] = useState(() => readSimple(filter) === null);
+  const simple = raw ? null : readSimple(filter);
+  const setSimple = (value: { category: string; kind: string }) =>
+    setFilter(
+      JSON.stringify(
+        Object.fromEntries(Object.entries(value).filter(([, v]) => v)),
+      ),
+    );
   const [validation, setValidation] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [confirm, setConfirm] = useState<"delete" | "discard" | null>(null);
@@ -249,7 +274,7 @@ function CollectionEditor({
           onChange={(e) => setDraft({ ...draft, title: e.target.value })}
         />
         <Field
-          label="Slug"
+          label="Web address"
           required
           pattern="[a-z0-9]+(-[a-z0-9]+)*"
           value={draft.slug}
@@ -262,19 +287,14 @@ function CollectionEditor({
           />
         </Field>
         <div className="form-grid">
-          <Field label="Audience">
+          <Field label="Shown to">
             <Select
               value={draft.audience}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  audience: api.audienceSchema(e.target.value),
-                })
+              onChange={(value) =>
+                setDraft({ ...draft, audience: api.audienceSchema(value) })
               }
-            >
-              <option value="public">Public</option>
-              <option value="members">Members only</option>
-            </Select>
+              options={VISIBILITY}
+            />
           </Field>
           <Field
             label="Position"
@@ -288,44 +308,54 @@ function CollectionEditor({
             }
           />
         </div>
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={draft.published}
-            onChange={(e) =>
-              setDraft({ ...draft, published: e.target.checked })
-            }
-          />{" "}
-          Publish collection
-        </label>
-        <Field label="Choose opportunities">
+        <SwitchRow
+          label="Published"
+          checked={draft.published}
+          onChange={(published) => setDraft({ ...draft, published })}
+        />
+        <Field label="Contains">
           <Select
             value={mode}
-            onChange={(e) =>
-              setMode(e.target.value === "filter" ? "filter" : "hand")
+            onChange={(value) =>
+              setMode(value === "filter" ? "filter" : "hand")
             }
-          >
-            <option value="hand">Hand-picked opportunities</option>
-            <option value="filter">Saved filter</option>
-          </Select>
+            options={[
+              { value: "hand", label: "Opportunities I pick" },
+              { value: "filter", label: "Everything that matches a filter" },
+            ]}
+          />
         </Field>
         {mode === "filter" ? (
-          <Field
-            label="Saved filter"
-            hint={
-              'Use a JSON object, for example {"category":"student","kind":"scholarship"}.'
-            }
-          >
-            <Textarea
-              className="mono"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
-          </Field>
+          simple ? (
+            <div className="form-grid">
+              <Field label="For">
+                <Select
+                  value={simple.category}
+                  onChange={(category) => setSimple({ ...simple, category })}
+                  options={withAny("All", optionsOf(AUDIENCES))}
+                />
+              </Field>
+              <Field label="Kind">
+                <Select
+                  value={simple.kind}
+                  onChange={(kind) => setSimple({ ...simple, kind })}
+                  options={withAny("All kinds", optionsOf(KINDS))}
+                />
+              </Field>
+            </div>
+          ) : (
+            <Field label="Filter (JSON)">
+              <Textarea
+                className="mono"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+            </Field>
+          )
         ) : (
           <>
             <section className="section-stack">
-              <h3>Selected opportunities</h3>
+              <h3>Picked</h3>
               {draft.item_ids.length ? (
                 draft.item_ids.map((itemId, index) => (
                   <div className="ordered-row" key={itemId}>
@@ -343,25 +373,28 @@ function CollectionEditor({
                     </div>
                     <Button
                       size="sm"
+                      variant="quiet"
+                      iconOnly
                       icon={<ArrowUp />}
                       aria-label={`Move item ${index + 1} up`}
-                      title={`Move item ${index + 1} up`}
                       disabled={index === 0}
                       onClick={() => move(index, -1)}
                     />
                     <Button
                       size="sm"
+                      variant="quiet"
+                      iconOnly
                       icon={<ArrowDown />}
                       aria-label={`Move item ${index + 1} down`}
-                      title={`Move item ${index + 1} down`}
                       disabled={index === draft.item_ids.length - 1}
                       onClick={() => move(index, 1)}
                     />
                     <Button
                       size="sm"
+                      variant="quiet"
+                      iconOnly
                       icon={<X />}
                       aria-label={`Remove item ${index + 1}`}
-                      title={`Remove item ${index + 1}`}
                       onClick={() =>
                         setDraft({
                           ...draft,
@@ -377,11 +410,10 @@ function CollectionEditor({
                 <p className="text-ink-secondary">Choose listings below.</p>
               )}
             </section>
-            <Field
+            <SearchBox
               label="Find opportunities"
-              type="search"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={setSearch}
             />
             <QueryState
               query={candidates}
@@ -390,24 +422,23 @@ function CollectionEditor({
               <ul className="choice-list">
                 {candidates.data?.items.map((item) => (
                   <li key={item.id}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={draft.item_ids.includes(item.id)}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            item_ids: e.target.checked
-                              ? [...draft.item_ids, item.id]
-                              : draft.item_ids.filter(
-                                  (value) => value !== item.id,
-                                ),
-                          })
-                        }
-                      />
-                      {item.title}
-                      <span className="subline">{item.organization}</span>
-                    </label>
+                    <CheckRow
+                      label={
+                        <>
+                          {item.title}
+                          <span className="subline">{item.organization}</span>
+                        </>
+                      }
+                      checked={draft.item_ids.includes(item.id)}
+                      onChange={(on) =>
+                        setDraft({
+                          ...draft,
+                          item_ids: on
+                            ? [...draft.item_ids, item.id]
+                            : draft.item_ids.filter((v) => v !== item.id),
+                        })
+                      }
+                    />
                   </li>
                 ))}
               </ul>
@@ -421,8 +452,8 @@ function CollectionEditor({
         )}
         <MutationError error={save.error} />
         <div className="actions">
-          <Button type="submit" variant="brand" disabled={busy}>
-            {save.isPending ? "Saving…" : "Save collection"}
+          <Button type="submit" variant="primary" disabled={busy}>
+            {save.isPending ? "Saving…" : "Save"}
           </Button>
           {id && (
             <Button
@@ -430,7 +461,7 @@ function CollectionEditor({
               disabled={busy}
               onClick={() => setConfirm("delete")}
             >
-              Delete collection
+              Delete
             </Button>
           )}
         </div>
@@ -444,10 +475,10 @@ function CollectionEditor({
           }
           description={
             confirm === "delete"
-              ? "The collection will be removed. Its opportunities will stay in the catalog."
+              ? "The collection will be removed. Its opportunities will stay in the catalogue."
               : "Your collection edits have not been saved."
           }
-          label={confirm === "delete" ? "Delete collection" : "Discard changes"}
+          label={confirm === "delete" ? "Delete" : "Discard changes"}
           danger
           busy={busy}
           error={remove.error}
@@ -491,7 +522,6 @@ function Featured() {
       query={list}
       empty={!list.data?.length}
       emptyTitle="Nothing to feature yet"
-      emptyDescription="Publish an opportunity to the public first, then feature it here."
     >
       {list.data && (
         <FeaturedOrder
@@ -539,10 +569,6 @@ function FeaturedOrder({ items }: { items: api.AdminOpportunity[] }) {
     initial.map((i) => i.id).join(",") !== order.map((i) => i.id).join(",");
   return (
     <div className="section-stack">
-      <p className="text-ink-secondary">
-        Only published public opportunities appear on the homepage. Move them
-        into the order you want.
-      </p>
       {order.length ? (
         order.map((item, index) => (
           <div className="ordered-row" key={item.id}>
@@ -552,23 +578,26 @@ function FeaturedOrder({ items }: { items: api.AdminOpportunity[] }) {
               <span className="subline">{item.organization}</span>
             </div>
             <Button
+              variant="quiet"
+              iconOnly
               icon={<ArrowUp />}
               aria-label={`Move ${item.title} up`}
-              title={`Move ${item.title} up`}
               disabled={save.isPending || index === 0}
               onClick={() => move(index, -1)}
             />
             <Button
+              variant="quiet"
+              iconOnly
               icon={<ArrowDown />}
               aria-label={`Move ${item.title} down`}
-              title={`Move ${item.title} down`}
               disabled={save.isPending || index === order.length - 1}
               onClick={() => move(index, 1)}
             />
             <Button
+              variant="quiet"
+              iconOnly
               icon={<X />}
               aria-label={`Remove ${item.title} from featured`}
-              title={`Remove ${item.title} from featured`}
               disabled={save.isPending}
               onClick={() =>
                 setOrder(order.filter((value) => value.id !== item.id))
@@ -577,13 +606,12 @@ function FeaturedOrder({ items }: { items: api.AdminOpportunity[] }) {
           </div>
         ))
       ) : (
-        <p>No featured opportunities yet. Add one below.</p>
+        <p className="text-ink-secondary">Nothing featured yet.</p>
       )}
-      <Field
-        label="Find a published opportunity"
-        type="search"
+      <SearchBox
+        label="Add a published opportunity"
         value={search}
-        onChange={(e) => setSearch(e.target.value)}
+        onChange={setSearch}
       />
       <ul className="choice-list">
         {items
@@ -603,7 +631,9 @@ function FeaturedOrder({ items }: { items: api.AdminOpportunity[] }) {
                 disabled={save.isPending}
                 onClick={() => setOrder([...order, item])}
               >
-                Add {item.title}
+                <Plus aria-hidden="true" />
+                <span className="sr-only">Add</span>
+                {item.title}
               </Button>
             </li>
           ))}
@@ -611,8 +641,7 @@ function FeaturedOrder({ items }: { items: api.AdminOpportunity[] }) {
       <MutationError error={save.error} />
       {partial && (
         <p className="error" role="alert">
-          Part of the order may have been saved. Retry saving to apply the
-          complete order.
+          Only part of the order was saved. Save again to finish.
         </p>
       )}
       <Button
@@ -620,7 +649,7 @@ function FeaturedOrder({ items }: { items: api.AdminOpportunity[] }) {
         disabled={save.isPending || (!dirty && !partial)}
         onClick={() => save.mutate()}
       >
-        {save.isPending ? "Saving…" : "Save featured order"}
+        {save.isPending ? "Saving…" : "Save order"}
       </Button>
     </div>
   );
@@ -637,122 +666,121 @@ function Homepage({ initial }: { initial: api.SiteContent }) {
     ends_on: null,
   };
   return (
-    <form
-      className="homepage-form section-stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (
-          enabled &&
-          announcement.starts_on &&
-          announcement.ends_on &&
-          announcement.starts_on > announcement.ends_on
-        ) {
-          setValidation("Choose an end date on or after the start date.");
-          return;
-        }
-        setValidation(null);
-        save.mutate({ ...draft, announcement: enabled ? announcement : null });
-      }}
-    >
-      <Field
-        label="Hero title"
-        required
-        value={draft.hero_title}
-        onChange={(e) => setDraft({ ...draft, hero_title: e.target.value })}
-      />
-      <Field label="Hero subtitle">
-        <Textarea
-          value={draft.hero_subtitle}
-          onChange={(e) =>
-            setDraft({ ...draft, hero_subtitle: e.target.value })
+    <div className="homepage-grid">
+      <form
+        className="section-stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (
+            enabled &&
+            announcement.starts_on &&
+            announcement.ends_on &&
+            announcement.starts_on > announcement.ends_on
+          ) {
+            setValidation("Choose an end date on or after the start date.");
+            return;
           }
+          setValidation(null);
+          save.mutate({
+            ...draft,
+            announcement: enabled ? announcement : null,
+          });
+        }}
+      >
+        <Field
+          label="Title"
+          required
+          value={draft.hero_title}
+          onChange={(e) => setDraft({ ...draft, hero_title: e.target.value })}
         />
-      </Field>
-      <label className="checkbox-label">
-        <input
-          type="checkbox"
+        <Field label="Line under the title">
+          <Textarea
+            value={draft.hero_subtitle}
+            onChange={(e) =>
+              setDraft({ ...draft, hero_subtitle: e.target.value })
+            }
+          />
+        </Field>
+        <SwitchRow
+          label="Show an announcement"
           checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
-        />{" "}
-        Show an announcement
-      </label>
-      {enabled && (
-        <>
-          <Field
-            label="Announcement text"
-            required
-            value={announcement.text}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                announcement: { ...announcement, text: e.target.value },
-              })
-            }
-          />
-          <Field
-            label="Announcement link"
-            type="url"
-            required
-            value={announcement.link}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                announcement: { ...announcement, link: e.target.value },
-              })
-            }
-          />
-          <div className="form-grid">
-            <Field
-              label="Starts on"
-              type="date"
-              value={announcement.starts_on || ""}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  announcement: {
-                    ...announcement,
-                    starts_on: e.target.value || null,
-                  },
-                })
-              }
-            />
-            <Field
-              label="Ends on"
-              type="date"
-              min={announcement.starts_on || undefined}
-              value={announcement.ends_on || ""}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  announcement: {
-                    ...announcement,
-                    ends_on: e.target.value || null,
-                  },
-                })
-              }
-            />
-          </div>
-        </>
-      )}
-      {validation && (
-        <p className="error" role="alert">
-          {validation}
-        </p>
-      )}
-      <MutationError error={save.error} />
-      <Button type="submit" variant="primary" disabled={save.isPending}>
-        {save.isPending ? "Saving…" : "Save homepage"}
-      </Button>
-      <h2>Preview</h2>
-      <div className="homepage-preview">
+          onChange={setEnabled}
+        />
         {enabled && (
-          <div className="announcement-preview">{announcement.text}</div>
+          <>
+            <Field
+              label="Announcement text"
+              required
+              value={announcement.text}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  announcement: { ...announcement, text: e.target.value },
+                })
+              }
+            />
+            <Field
+              label="Announcement link"
+              type="url"
+              required
+              value={announcement.link}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  announcement: { ...announcement, link: e.target.value },
+                })
+              }
+            />
+            <div className="form-grid">
+              <Field label="Starts on (optional)">
+                <DateField
+                  value={announcement.starts_on}
+                  onChange={(value) =>
+                    setDraft({
+                      ...draft,
+                      announcement: {
+                        ...announcement,
+                        starts_on: value || null,
+                      },
+                    })
+                  }
+                />
+              </Field>
+              <Field label="Ends on (optional)">
+                <DateField
+                  value={announcement.ends_on}
+                  onChange={(value) =>
+                    setDraft({
+                      ...draft,
+                      announcement: { ...announcement, ends_on: value || null },
+                    })
+                  }
+                />
+              </Field>
+            </div>
+          </>
         )}
-        <p className="homepage-preview-title">
-          {draft.hero_title || "Your hero title"}
-        </p>
-        <p>{draft.hero_subtitle}</p>
-      </div>
-    </form>
+        {validation && (
+          <p className="error" role="alert">
+            {validation}
+          </p>
+        )}
+        <MutationError error={save.error} />
+        <Button type="submit" variant="primary" disabled={save.isPending}>
+          {save.isPending ? "Saving…" : "Save"}
+        </Button>
+      </form>
+      <section aria-label="Preview">
+        <div className="homepage-preview">
+          {enabled && (
+            <div className="announcement-preview">{announcement.text}</div>
+          )}
+          <p className="homepage-preview-title">
+            {draft.hero_title || "Your title"}
+          </p>
+          <p>{draft.hero_subtitle}</p>
+        </div>
+      </section>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 import * as React from "react"
-import { cn } from "@blesser/ui"
+import { cn } from "../lib"
 import { DOW, iso, monthDays } from "./dates"
 
 export interface MonthDay {

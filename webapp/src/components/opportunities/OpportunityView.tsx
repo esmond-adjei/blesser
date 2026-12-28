@@ -5,7 +5,7 @@ import { formatAgo } from "../../lib/format"
 import { CATEGORY_LABELS, KIND_LABELS, countdownFor } from "../../lib/opportunities"
 import type { Opportunity } from "../../lib/types"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
-import { ActionMenuButton } from "../ui/menu"
+import { ActionMenuButton } from "@blesser/ui/controls"
 import { FOUND_BY, TrackButton, calendarActions, secondaryActions, type OpportunityHandlers } from "./actions"
 
 function closes(opp: Opportunity): string {

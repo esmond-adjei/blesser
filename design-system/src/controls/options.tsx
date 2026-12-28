@@ -1,7 +1,7 @@
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { Check } from "lucide-react"
-import { cn } from "@blesser/ui"
+import { cn } from "../lib"
 import { Popover, PopoverAnchor, PopoverContent } from "./popover"
 
 export interface Option {

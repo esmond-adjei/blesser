@@ -1,368 +1,392 @@
-import { Fragment, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Chip, Field, Select, Textarea } from "@blesser/ui";
-import { Pause, Play, Trash2 } from "lucide-react";
+import { Button, Field, Textarea } from "@blesser/ui";
+import { ActionMenuButton, Select, Switch } from "@blesser/ui/controls";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import * as api from "../lib/api";
+import { AUDIENCES, VISIBILITY, audienceNames, optionsOf } from "../lib/labels";
 import {
+  CategoryChecks,
   Confirm,
   MutationError,
   PageHeader,
   Panel,
-  RowMenu,
-  formatDate,
   QueryState,
+  SwitchRow,
+  Tabs,
+  formatDate,
   statusLabels,
   useAction,
 } from "../components/shared";
 
+type Tab = "publishing" | "scans" | "finding" | "checking";
+
 export default function Settings() {
   const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
+  const [tab, setTab] = useState<Tab>("publishing");
+  const form = useRef<HTMLFormElement>(null);
   return (
     <>
       <PageHeader
         title="Settings"
-        description="Set publishing defaults and the limits discovery agents work within."
+        tabs={
+          <Tabs
+            label="Settings"
+            value={tab}
+            onChange={(next) => {
+              if (form.current?.reportValidity() ?? true) setTab(next);
+            }}
+            options={[
+              ["publishing", "Publishing"],
+              ["scans", "Scans"],
+              ["finding", "Finding pages"],
+              ["checking", "Checking listings"],
+            ]}
+          />
+        }
       />
-      <ScanSchedules />
+      {tab === "scans" && <ScanSchedules />}
       <QueryState query={settings} empty={false}>
-        {settings.data && <SettingsForm initial={settings.data} />}
+        {settings.data && (
+          <SettingsForm initial={settings.data} tab={tab} form={form} />
+        )}
       </QueryState>
     </>
   );
 }
-function SettingsForm({ initial }: { initial: api.Settings }) {
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="setting-group">
+      <h2>{title}</h2>
+      <div>{children}</div>
+    </section>
+  );
+}
+function Row({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactElement<React.InputHTMLAttributes<HTMLElement>>;
+}) {
+  return (
+    <Field label={label} className="setting-row">
+      {children}
+    </Field>
+  );
+}
+function NumberRow({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max?: number;
+  step?: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <Field
+      label={label}
+      className="setting-row"
+      type="number"
+      inputMode="decimal"
+      required
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+    />
+  );
+}
+
+function SettingsForm({
+  initial,
+  tab,
+  form,
+}: {
+  initial: api.Settings;
+  tab: Tab;
+  form: React.RefObject<HTMLFormElement | null>;
+}) {
+  const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
-  const update = useAction(api.updateSettings, "Settings saved");
+  const update = useAction(api.updateSettings, "Settings saved", (result) => {
+    setSaved(result);
+    setDraft(result);
+  });
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const statuses = optionsOf(statusLabels);
+  const { crawler, freshness, aggregators } = draft;
   return (
     <form
-      className="settings-form section-stack"
+      ref={form}
+      className="settings-form"
       onSubmit={(e) => {
         e.preventDefault();
         update.mutate(draft);
       }}
     >
-      <section className="section-stack">
-        <h2>Publishing defaults</h2>
-        <p className="text-ink-secondary">
-          These apply to new finds and submissions.
-        </p>
-        <div className="form-grid">
-          <Field label="Agent find status">
-            <Select
-              value={draft.agent_default.status}
-              onChange={(e) =>
+      {tab === "publishing" && (
+        <>
+          <Group title="What agents find">
+            <Row label="Status">
+              <Select
+                value={draft.agent_default.status}
+                onChange={(value) =>
+                  setDraft({
+                    ...draft,
+                    agent_default: {
+                      ...draft.agent_default,
+                      status: api.statusSchema(value),
+                    },
+                  })
+                }
+                options={statuses}
+              />
+            </Row>
+            <Row label="Shown to">
+              <Select
+                value={draft.agent_default.audience}
+                onChange={(value) =>
+                  setDraft({
+                    ...draft,
+                    agent_default: {
+                      ...draft.agent_default,
+                      audience: api.audienceSchema(value),
+                    },
+                  })
+                }
+                options={VISIBILITY}
+              />
+            </Row>
+          </Group>
+          <Group title="What members share">
+            <Row label="Status">
+              <Select
+                value={draft.community_default.status}
+                onChange={(value) =>
+                  setDraft({
+                    ...draft,
+                    community_default: { status: api.statusSchema(value) },
+                  })
+                }
+                options={statuses}
+              />
+            </Row>
+          </Group>
+          <Group title="After the deadline">
+            <SwitchRow
+              label="Archive the next day"
+              checked={draft.auto_archive}
+              onChange={(auto_archive) => setDraft({ ...draft, auto_archive })}
+            />
+          </Group>
+        </>
+      )}
+      {tab === "scans" && (
+        <>
+          <Group title="Each member's scans">
+            <NumberRow
+              label="Per hour"
+              min={0}
+              value={draft.member_scan_limits.per_hour}
+              onChange={(per_hour) =>
                 setDraft({
                   ...draft,
-                  agent_default: {
-                    ...draft.agent_default,
-                    status: api.statusSchema(e.target.value),
-                  },
+                  member_scan_limits: { ...draft.member_scan_limits, per_hour },
                 })
               }
-            >
-              {api.statuses.map((status) => (
-                <option key={status} value={status}>
-                  {statusLabels[status]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Agent find audience">
-            <Select
-              value={draft.agent_default.audience}
-              onChange={(e) =>
+            />
+            <NumberRow
+              label="Per day"
+              min={0}
+              value={draft.member_scan_limits.per_day}
+              onChange={(per_day) =>
                 setDraft({
                   ...draft,
-                  agent_default: {
-                    ...draft.agent_default,
-                    audience: api.audienceSchema(e.target.value),
-                  },
+                  member_scan_limits: { ...draft.member_scan_limits, per_day },
                 })
               }
-            >
-              <option value="public">Public</option>
-              <option value="members">Members only</option>
-            </Select>
-          </Field>
-          <Field label="Community submission status">
-            <Select
-              value={draft.community_default.status}
-              onChange={(e) =>
+            />
+            <NumberRow
+              label="Weekly repeats"
+              min={0}
+              max={20}
+              value={draft.scheduled_scans.member_max}
+              onChange={(member_max) =>
                 setDraft({
                   ...draft,
-                  community_default: {
-                    status: api.statusSchema(e.target.value),
-                  },
+                  scheduled_scans: { ...draft.scheduled_scans, member_max },
                 })
               }
-            >
-              {api.statuses.map((status) => (
-                <option key={status} value={status}>
-                  {statusLabels[status]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-      </section>
-      <section className="section-stack">
-        <h2>Archive closed opportunities</h2>
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={draft.auto_archive}
-            onChange={(e) =>
-              setDraft({ ...draft, auto_archive: e.target.checked })
-            }
-          />{" "}
-          Archive the day after the deadline
-        </label>
-        <p className="text-ink-secondary">Rolling opportunities stay open.</p>
-      </section>
-      <section className="section-stack">
-        <h2>Member scan limits</h2>
-        <div className="form-grid">
-          <Field
-            label="Scans per hour"
-            type="number"
-            min="0"
-            step="1"
-            required
-            value={draft.member_scan_limits.per_hour}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                member_scan_limits: {
-                  ...draft.member_scan_limits,
-                  per_hour: Number(e.target.value),
-                },
-              })
-            }
-          />
-          <Field
-            label="Scans per day"
-            type="number"
-            min="0"
-            step="1"
-            required
-            value={draft.member_scan_limits.per_day}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                member_scan_limits: {
-                  ...draft.member_scan_limits,
-                  per_day: Number(e.target.value),
-                },
-              })
-            }
-          />
-        </div>
-      </section>
-      <section className="section-stack">
-        <h2>Scheduled scan limits</h2>
-        <p className="text-ink-secondary">
-          Members can repeat their own scans weekly. Scheduled runs never use a
-          member&apos;s scan quota, so these caps hold the cost. Set the token
-          budget to zero for no daily cap.
-        </p>
-        <div className="form-grid">
-          {(
-            [
-              ["member_max", "Weekly scans per member", 0, 20],
-              ["runs_per_hour", "Runs started per hour", 0, 200],
-              [
-                "daily_token_budget",
-                "Model tokens per day for scheduled runs",
-                0,
-                1000000000,
-              ],
-            ] as const
-          ).map(([key, label, min, max]) => (
-            <Field
-              key={key}
-              label={label}
-              type="number"
-              min={min}
-              max={max}
-              step={1}
-              required
-              value={draft.scheduled_scans[key]}
-              onChange={(event) =>
+            />
+          </Group>
+          <Group title="All repeating scans">
+            <NumberRow
+              label="Started per hour"
+              min={0}
+              max={200}
+              value={draft.scheduled_scans.runs_per_hour}
+              onChange={(runs_per_hour) =>
+                setDraft({
+                  ...draft,
+                  scheduled_scans: { ...draft.scheduled_scans, runs_per_hour },
+                })
+              }
+            />
+            <NumberRow
+              label="AI tokens per day (0 for no limit)"
+              min={0}
+              max={1000000000}
+              value={draft.scheduled_scans.daily_token_budget}
+              onChange={(daily_token_budget) =>
                 setDraft({
                   ...draft,
                   scheduled_scans: {
                     ...draft.scheduled_scans,
-                    [key]: Number(event.target.value),
+                    daily_token_budget,
                   },
                 })
               }
             />
-          ))}
-        </div>
-      </section>
-      {draft.crawler && (
-        <section className="section-stack">
-          <h2>Crawler</h2>
-          <p className="text-ink-secondary">
-            Set hours to zero to pause scheduled crawls. Scans can still process
-            queued candidates.
-          </p>
-          <div className="form-grid">
-            {(
-              [
-                ["hours", "Hours between crawls", 0, 8760, 1],
-                ["max_sources", "Sources per pass", 1, 100, 1],
-                ["max_items_per_source", "Items per source", 1, 200, 1],
+          </Group>
+        </>
+      )}
+      {tab === "finding" && (
+        <>
+          {crawler && (
+            <Group title="Checking sources">
+              {(
                 [
-                  "max_candidates_per_task",
-                  "Pages to extract per category",
-                  0,
-                  100,
-                  1,
-                ],
-                [
-                  "host_interval_seconds",
-                  "Seconds between requests to a host",
-                  0.5,
-                  60,
-                  0.5,
-                ],
-                [
-                  "page_cache_seconds",
-                  "Page cache lifetime in seconds",
-                  60,
-                  604800,
-                  1,
-                ],
-              ] as const
-            ).map(([key, label, min, max, step]) => (
-              <Field
-                key={key}
-                label={label}
-                type="number"
-                min={min}
-                max={max}
-                step={step}
-                required
-                value={draft.crawler?.[key]}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    crawler: draft.crawler && {
-                      ...draft.crawler,
-                      [key]: Number(event.target.value),
-                    },
-                  })
+                  ["hours", "Hours between checks (0 to pause)", 0, 8760, 1],
+                  ["max_sources", "Sources each time", 1, 100, 1],
+                  ["max_items_per_source", "Pages from each source", 1, 200, 1],
+                  [
+                    "max_candidates_per_task",
+                    "Pages read per audience",
+                    0,
+                    100,
+                    1,
+                  ],
+                  [
+                    "host_interval_seconds",
+                    "Seconds between visits to a site",
+                    0.5,
+                    60,
+                    0.5,
+                  ],
+                  [
+                    "page_cache_seconds",
+                    "Seconds to keep a page",
+                    60,
+                    604800,
+                    1,
+                  ],
+                ] as const
+              ).map(([key, label, min, max, step]) => (
+                <NumberRow
+                  key={key}
+                  label={label}
+                  min={min}
+                  max={max}
+                  step={step}
+                  value={crawler[key]}
+                  onChange={(value) =>
+                    setDraft({
+                      ...draft,
+                      crawler: { ...crawler, [key]: value },
+                    })
+                  }
+                />
+              ))}
+            </Group>
+          )}
+          {aggregators && (
+            <Group title="Sites that repost opportunities">
+              <Field label="One site per line">
+                <Textarea
+                  rows={8}
+                  value={aggregators.join("\n")}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      aggregators: e.target.value.split("\n"),
+                    })
+                  }
+                />
+              </Field>
+              <SwitchRow
+                label="Replace reposts with the official page"
+                checked={Boolean(draft.official_backfill)}
+                onChange={(official_backfill) =>
+                  setDraft({ ...draft, official_backfill })
                 }
               />
-            ))}
-          </div>
-        </section>
+            </Group>
+          )}
+        </>
       )}
-      {draft.aggregators && (
-        <section className="section-stack">
-          <h2>Aggregator sites</h2>
-          <p className="text-ink-secondary">
-            Sites that repost other funders' calls. Finds on them are followed
-            to the official page, and that page is stored instead. Finds with no
-            official page are held for review.
-          </p>
-          <Field label="Sites, one per line">
-            <Textarea
-              rows={8}
-              value={draft.aggregators.join("\n")}
-              onChange={(e) =>
-                setDraft({ ...draft, aggregators: e.target.value.split("\n") })
+      {tab === "checking" && freshness && (
+        <Group title="How often listings are checked">
+          {(
+            [
+              [
+                "recheck_days",
+                "Days between checks, without a deadline",
+                1,
+                365,
+              ],
+              ["closing_days", "Days before a deadline to check again", 0, 60],
+              [
+                "closing_recheck_days",
+                "Skip if checked in the last days",
+                1,
+                365,
+              ],
+              ["cycle_days", "Days between checks for a new round", 1, 365],
+              ["stale_days", "Days unconfirmed before archiving", 7, 1095],
+              ["max_checks", "Pages checked every 15 minutes", 0, 200],
+              ["max_agent_checks", "Agent checks per day", 0, 1000],
+            ] as const
+          ).map(([key, label, min, max]) => (
+            <NumberRow
+              key={key}
+              label={label}
+              min={min}
+              max={max}
+              value={freshness[key]}
+              onChange={(value) =>
+                setDraft({
+                  ...draft,
+                  freshness: { ...freshness, [key]: value },
+                })
               }
             />
-          </Field>
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={Boolean(draft.official_backfill)}
-              onChange={(e) =>
-                setDraft({ ...draft, official_backfill: e.target.checked })
-              }
-            />{" "}
-            Move existing listings off aggregator pages every hour
-          </label>
-          <p className="text-ink-secondary">
-            Ten listings a pass. Published listings with no official page go to
-            review.
-          </p>
-        </section>
-      )}
-      {draft.freshness && (
-        <section className="section-stack">
-          <h2>Listing checks</h2>
-          <p className="text-ink-secondary">
-            The worker re-reads listing pages on a schedule. Unchanged pages are
-            confirmed without a model; changed pages get an agent check. Closed
-            listings are watched for a new cycle.
-          </p>
-          <div className="form-grid">
-            {(
-              [
-                [
-                  "recheck_days",
-                  "Days before rechecking undated listings",
-                  1,
-                  365,
-                ],
-                ["closing_days", "Days before a deadline to recheck", 0, 60],
-                [
-                  "closing_recheck_days",
-                  "Recheck closing listings not confirmed for this many days",
-                  1,
-                  365,
-                ],
-                ["cycle_days", "Days between new-cycle checks", 1, 365],
-                [
-                  "stale_days",
-                  "Archive undated listings not confirmed for this many days",
-                  7,
-                  1095,
-                ],
-                ["max_checks", "Pages to check every 15 minutes", 0, 200],
-                ["max_agent_checks", "Agent checks per day", 0, 1000],
-              ] as const
-            ).map(([key, label, min, max]) => (
-              <Field
-                key={key}
-                label={label}
-                type="number"
-                min={min}
-                max={max}
-                step={1}
-                required
-                value={draft.freshness?.[key]}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    freshness: draft.freshness && {
-                      ...draft.freshness,
-                      [key]: Number(event.target.value),
-                    },
-                  })
-                }
-              />
-            ))}
-          </div>
-        </section>
+          ))}
+        </Group>
       )}
       <MutationError error={update.error} />
-      <Button type="submit" variant="primary" disabled={update.isPending}>
-        {update.isPending ? "Saving…" : "Save settings"}
-      </Button>
+      {dirty && (
+        <div className="save-bar">
+          <Button type="submit" variant="primary" disabled={update.isPending}>
+            {update.isPending ? "Saving…" : "Save changes"}
+          </Button>
+          <Button disabled={update.isPending} onClick={() => setDraft(saved)}>
+            Discard
+          </Button>
+        </div>
+      )}
     </form>
   );
 }
-
-const CATEGORY_NAMES: Record<string, string> = {
-  startup: "Startups",
-  research: "Research",
-  student: "Students",
-};
 
 function intervalLabel(hours: number): string {
   if (hours === 24) return "Daily";
@@ -388,35 +412,129 @@ function ScanSchedules() {
   const toggle = useAction(
     ({ id, paused }: { id: string; paused: boolean }) =>
       api.updateScanSchedule(id, { paused }),
-    "Schedule updated",
+    "Saved",
   );
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const remove = useAction(api.deleteScanSchedule, "Schedule deleted", () =>
+  const [deleting, setDeleting] = useState<api.ScanSchedule | null>(null);
+  const remove = useAction(api.deleteScanSchedule, "Deleted", () =>
     setDeleting(null),
   );
   const data = schedules.data;
   return (
-    <section className="section-stack mb-8">
+    <section className="schedules">
       <div className="section-head">
-        <h2>Scheduled scans</h2>
-        <Button size="sm" onClick={() => setEditing("new")}>
-          Add schedule
+        <h2>Repeating scans</h2>
+        <Button size="sm" icon={<Plus />} onClick={() => setEditing("new")}>
+          Add
         </Button>
       </div>
-      <p className="text-ink-secondary">
-        Staff schedules run the crawler first, then an agent with the
-        schedule&apos;s focus. New finds follow the publishing defaults below.
-        {data &&
-          (data.run_as
-            ? ` They run as ${data.run_as}.`
-            : " Set OPPORTUNITY_SWEEP_EMAIL or add an admin so they can run.")}
-      </p>
+      {data && !data.run_as && (
+        <p className="error">
+          These can't run until there is an admin to run them as.
+        </p>
+      )}
+      <QueryState query={schedules} empty={false}>
+        {data?.schedules.length ? (
+          <div className="table-wrap inset">
+            <table>
+              <thead>
+                <tr>
+                  <th>Scan</th>
+                  <th>Repeats</th>
+                  <th>Last run</th>
+                  <th>Next run</th>
+                  <th>On</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.schedules.map((row) => (
+                  <tr key={row.id}>
+                    <td className="title-cell">
+                      <button
+                        className="row-open"
+                        onClick={() => setEditing(row)}
+                      >
+                        {row.name || audienceNames(row.categories)}
+                      </button>
+                      <p className="subline">
+                        {[
+                          row.name && audienceNames(row.categories),
+                          row.region,
+                          row.focus,
+                        ]
+                          .filter(Boolean)
+                          .join(". ")}
+                      </p>
+                    </td>
+                    <td data-label="Repeats">
+                      {intervalLabel(row.interval_hours)}
+                    </td>
+                    <td data-label="Last run">
+                      {row.last_run ? (
+                        <>
+                          {formatDate(row.last_run.created_at)}
+                          <span className="subline">
+                            {row.last_run.status === "running"
+                              ? "Running"
+                              : `${row.last_run.new} new`}
+                          </span>
+                        </>
+                      ) : (
+                        "Not yet"
+                      )}
+                    </td>
+                    <td data-label="Next run">
+                      {row.paused ? "Paused" : formatDate(row.next_run_at)}
+                    </td>
+                    <td data-label="On">
+                      <Switch
+                        label={`Run ${row.name || audienceNames(row.categories)}`}
+                        checked={
+                          toggle.isPending && toggle.variables.id === row.id
+                            ? !toggle.variables.paused
+                            : !row.paused
+                        }
+                        onChange={(on) =>
+                          toggle.mutate({ id: row.id, paused: !on })
+                        }
+                      />
+                    </td>
+                    <td className="end-cell">
+                      <ActionMenuButton
+                        label={`More for ${row.name || "this scan"}`}
+                        actions={[
+                          {
+                            label: "Edit",
+                            icon: <Pencil />,
+                            onSelect: () => setEditing(row),
+                          },
+                          {
+                            label: "Delete",
+                            icon: <Trash2 />,
+                            danger: true,
+                            onSelect: () => {
+                              remove.reset();
+                              setDeleting(row);
+                            },
+                          },
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-ink-secondary">None yet.</p>
+        )}
+      </QueryState>
       {data && (
-        <p className="text-ink-secondary">
-          {data.member_schedules_active} of {data.member_schedules} member
-          weekly scans active. {data.runs_last_7_days} scheduled{" "}
-          {data.runs_last_7_days === 1 ? "run" : "runs"} in the last 7 days.{" "}
-          {data.tokens_today.toLocaleString()} model tokens used today.
+        <p className="text-footnote text-ink-secondary">
+          {data.runs_last_7_days} {data.runs_last_7_days === 1 ? "run" : "runs"}{" "}
+          in 7 days, {data.tokens_today.toLocaleString()} AI tokens today
         </p>
       )}
       {editing && (
@@ -428,131 +546,20 @@ function ScanSchedules() {
           close={() => setEditing(null)}
         />
       )}
-      <MutationError error={toggle.error} />
-      <QueryState
-        query={schedules}
-        empty={!data?.schedules.length}
-        emptyTitle="No schedules yet"
-        emptyDescription="Add one to scan for new opportunities on a repeat."
-      >
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Schedule</th>
-                <th>Repeats</th>
-                <th>Status</th>
-                <th>Last run</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data?.schedules.map((row) => (
-                <Fragment key={row.id}>
-                  <tr>
-                    <td className="title-cell">
-                      {row.name ||
-                        row.categories
-                          .map((c) => CATEGORY_NAMES[c] ?? c)
-                          .join(", ")}
-                      <p className="subline">
-                        {[
-                          row.name &&
-                            row.categories
-                              .map((c) => CATEGORY_NAMES[c] ?? c)
-                              .join(", "),
-                          row.region || "Default region",
-                          row.focus,
-                        ]
-                          .filter(Boolean)
-                          .join(". ")}
-                      </p>
-                    </td>
-                    <td data-label="Repeats">
-                      {intervalLabel(row.interval_hours)}
-                    </td>
-                    <td data-label="Status">
-                      <Chip tone={row.paused ? "neutral" : "forest"}>
-                        {row.paused ? "Paused" : "Active"}
-                      </Chip>
-                      {!row.paused && (
-                        <p className="subline">
-                          Next {formatDate(row.next_run_at)}
-                        </p>
-                      )}
-                    </td>
-                    <td data-label="Last run">
-                      {row.last_run ? (
-                        <>
-                          {formatDate(row.last_run.created_at)}
-                          <p className="subline">
-                            {row.last_run.status === "running"
-                              ? "Running"
-                              : `${row.last_run.new} new, ${row.last_run.updated} updated`}
-                          </p>
-                        </>
-                      ) : (
-                        "Not run yet"
-                      )}
-                    </td>
-                    <td>
-                      <div className="actions actions-row">
-                        <Button size="sm" onClick={() => setEditing(row)}>
-                          Edit
-                        </Button>
-                        <RowMenu
-                          label={`More actions for ${row.name || "this schedule"}`}
-                          items={[
-                            {
-                              label: row.paused ? "Resume" : "Pause",
-                              icon: row.paused ? <Play /> : <Pause />,
-                              disabled: toggle.isPending,
-                              onSelect: () =>
-                                toggle.mutate({
-                                  id: row.id,
-                                  paused: !row.paused,
-                                }),
-                            },
-                            {
-                              label: "Delete",
-                              icon: <Trash2 />,
-                              danger: true,
-                              onSelect: () => {
-                                remove.reset();
-                                setDeleting(row.id);
-                              },
-                            },
-                          ]}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                  {deleting === row.id && (
-                    <tr className="confirm-row">
-                      <td colSpan={5}>
-                        <Confirm
-                          title={
-                            row.name
-                              ? `Delete "${row.name}"?`
-                              : "Delete this schedule?"
-                          }
-                          description="Its past scans and what they found will stay."
-                          label="Delete schedule"
-                          danger
-                          busy={remove.isPending}
-                          error={remove.error}
-                          onCancel={() => setDeleting(null)}
-                          onConfirm={() => remove.mutate(row.id)}
-                        />
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </QueryState>
+      {deleting && (
+        <Confirm
+          title={
+            deleting.name ? `Delete "${deleting.name}"?` : "Delete this scan?"
+          }
+          description="Its past runs and what they found stay."
+          label="Delete"
+          danger
+          busy={remove.isPending}
+          error={remove.error}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => remove.mutate(deleting.id)}
+        />
+      )}
     </section>
   );
 }
@@ -581,13 +588,13 @@ function ScheduleForm({
       : await api.createScanSchedule(body as api.ScanScheduleInput);
     close();
     return result;
-  }, "Schedule saved");
+  }, "Saved");
   const options = intervals.includes(draft.interval_hours)
     ? intervals
     : [draft.interval_hours, ...intervals];
   return (
     <Panel
-      title={id ? "Edit schedule" : "Add schedule"}
+      title={id ? "Edit repeating scan" : "Add repeating scan"}
       onClose={() => {
         if (!save.isPending) close();
       }}
@@ -612,20 +619,15 @@ function ScheduleForm({
           />
           <Field label="Repeats">
             <Select
-              value={draft.interval_hours}
-              onChange={(event) =>
-                setDraft({
-                  ...draft,
-                  interval_hours: Number(event.target.value),
-                })
+              value={String(draft.interval_hours)}
+              onChange={(value) =>
+                setDraft({ ...draft, interval_hours: Number(value) })
               }
-            >
-              {options.map((hours) => (
-                <option key={hours} value={hours}>
-                  {intervalLabel(hours)}
-                </option>
-              ))}
-            </Select>
+              options={options.map((hours) => ({
+                value: String(hours),
+                label: intervalLabel(hours),
+              }))}
+            />
           </Field>
           <Field
             label="Region"
@@ -637,35 +639,21 @@ function ScheduleForm({
             }
           />
           <Field
-            label="Focus"
+            label="Focus (optional)"
             maxLength={2000}
-            placeholder="Optional, e.g. climate research grants"
+            placeholder="Climate research grants"
             value={draft.focus}
             onChange={(event) =>
               setDraft({ ...draft, focus: event.target.value })
             }
           />
         </div>
-        <fieldset className="check-group">
-          <legend>Categories</legend>
-          {Object.entries(CATEGORY_NAMES).map(([value, label]) => (
-            <label key={value} className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={draft.categories.includes(value)}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    categories: event.target.checked
-                      ? [...draft.categories, value]
-                      : draft.categories.filter((c) => c !== value),
-                  })
-                }
-              />{" "}
-              {label}
-            </label>
-          ))}
-        </fieldset>
+        <CategoryChecks
+          legend="Look for"
+          options={AUDIENCES}
+          value={draft.categories}
+          onChange={(categories) => setDraft({ ...draft, categories })}
+        />
         <MutationError error={save.error} />
         <div className="actions">
           <Button
@@ -673,7 +661,7 @@ function ScheduleForm({
             variant="primary"
             disabled={save.isPending || !draft.categories.length}
           >
-            {save.isPending ? "Saving…" : "Save schedule"}
+            {save.isPending ? "Saving…" : "Save"}
           </Button>
           <Button type="button" onClick={close}>
             Cancel

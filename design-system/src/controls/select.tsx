@@ -1,8 +1,9 @@
 import * as React from "react"
 import { Select as P } from "radix-ui"
 import { Check, ChevronDown } from "lucide-react"
-import { cn, controlClass } from "@blesser/ui"
-import { useTouch } from "../../hooks/use-mobile"
+import { cn } from "../lib"
+import { controlClass } from "../components/Field"
+import { useTouch } from "./use-mobile"
 import { LONG_LIST, OPTION_ROW, OptionList, PickerPanel, labelOf, listKeys, type Option } from "./options"
 
 export type { Option }

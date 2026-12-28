@@ -6,7 +6,7 @@ import { cn } from "@blesser/ui"
 import { PanelLeftIcon } from "lucide-react"
 import { Slot } from "radix-ui"
 
-import { useIsMobile } from "../../hooks/use-mobile"
+import { useIsMobile } from "@blesser/ui/controls"
 import { Button } from "./shadcn/button"
 import { Input } from "./shadcn/input"
 import { Separator } from "./shadcn/separator"

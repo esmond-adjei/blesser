@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Chip, Field, Select } from "@blesser/ui";
+import { Chip } from "@blesser/ui";
+import { Select, Switch, type Option } from "@blesser/ui/controls";
 import * as api from "../lib/api";
 import { useAuth } from "../lib/auth";
 import {
@@ -10,10 +11,16 @@ import {
   PageHeader,
   Pagination,
   QueryState,
+  SearchBox,
   formatDate,
   useAction,
 } from "../components/shared";
 
+const ROLES: Option[] = [
+  { value: "member", label: "Member" },
+  { value: "editor", label: "Editor" },
+  { value: "admin", label: "Admin" },
+];
 type Change = {
   user: api.StaffUser;
   patch: { role: api.Role } | { disabled: boolean };
@@ -53,50 +60,51 @@ export default function People() {
     <>
       <PageHeader
         title="People"
-        description="Manage staff access and account status. Member applications and notes stay private."
+        tools={
+          <>
+            <SearchBox
+              label="Name or email"
+              value={query.q || ""}
+              onChange={(value) => setFilter("q", value)}
+            />
+            <Select
+              aria-label="Role"
+              className="sort"
+              value={query.role || ""}
+              onChange={(value) => setFilter("role", value)}
+              options={[{ value: "", label: "All roles" }, ...ROLES]}
+            />
+          </>
+        }
       />
-      <div className="filters">
-        <Field
-          label="Search people"
-          type="search"
-          placeholder="Name or email"
-          value={query.q || ""}
-          onChange={(e) => setFilter("q", e.target.value)}
-        />
-        <Field label="Role">
-          <Select
-            value={query.role || ""}
-            onChange={(e) => setFilter("role", e.target.value)}
-          >
-            <option value="">All roles</option>
-            {api.roles.map((role) => (
-              <option key={role} value={role}>
-                {role.charAt(0).toUpperCase() + role.slice(1)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
       {change && (
         <Confirm
           title={
             "role" in change.patch
-              ? "Change this person's role?"
+              ? `Make ${change.user.display_name || change.user.email} ${change.patch.role === "member" ? "a" : "an"} ${change.patch.role}?`
               : change.patch.disabled
-                ? "Disable this account?"
-                : "Enable this account?"
+                ? `Stop ${change.user.display_name || change.user.email} signing in?`
+                : `Let ${change.user.display_name || change.user.email} sign in again?`
           }
           description={
             "role" in change.patch
-              ? `${change.user.email} will become ${change.patch.role === "admin" || change.patch.role === "editor" ? "an" : "a"} ${change.patch.role}. This changes which tools and data they can access.`
-              : `${change.user.email} ${change.patch.disabled ? "will lose access and their active sessions will stop working" : "will be able to sign in again"}.`
+              ? {
+                  member: "They will lose access to this admin.",
+                  editor:
+                    "They will be able to review, edit and publish listings.",
+                  admin:
+                    "They will be able to change everything here, including people and settings.",
+                }[change.patch.role]
+              : change.patch.disabled
+                ? "They will be signed out everywhere. Their account and data stay."
+                : "Their account and data are as they left them."
           }
           label={
             "role" in change.patch
               ? "Change role"
               : change.patch.disabled
-                ? "Disable account"
-                : "Enable account"
+                ? "Stop sign-in"
+                : "Allow sign-in"
           }
           danger={"disabled" in change.patch && change.patch.disabled}
           busy={update.isPending}
@@ -116,10 +124,9 @@ export default function People() {
               <tr>
                 <th>Person</th>
                 <th>Role</th>
-                <th>Account</th>
                 <th>Scans in 30 days</th>
                 <th>Joined</th>
-                <th>Actions</th>
+                <th>Can sign in</th>
               </tr>
             </thead>
             <tbody>
@@ -130,39 +137,27 @@ export default function People() {
                     {person.display_name && (
                       <span className="subline">{person.email}</span>
                     )}
-                    {person.id === actor?.id && (
-                      <span className="subline">Your account</span>
+                    {!person.email_verified && (
+                      <span className="mt-1 block">
+                        <Chip tone="sun">Email not verified</Chip>
+                      </span>
                     )}
                   </td>
                   <td data-label="Role">
                     <Select
+                      size="sm"
                       className="role-select"
                       aria-label={`Role for ${person.email}`}
                       value={person.role}
-                      disabled={update.isPending || person.id === actor?.id}
-                      onChange={(e) =>
+                      disabled={person.id === actor?.id}
+                      onChange={(value) =>
                         propose({
                           user: person,
-                          patch: { role: api.roleSchema(e.target.value) },
+                          patch: { role: api.roleSchema(value) },
                         })
                       }
-                    >
-                      {api.roles.map((role) => (
-                        <option key={role} value={role}>
-                          {role.charAt(0).toUpperCase() + role.slice(1)}
-                        </option>
-                      ))}
-                    </Select>
-                  </td>
-                  <td data-label="Account">
-                    <div className="chip-stack">
-                      <Chip tone={person.disabled ? "critical" : "forest"}>
-                        {person.disabled ? "Disabled" : "Active"}
-                      </Chip>
-                      {!person.email_verified && (
-                        <Chip tone="sun">Unverified email</Chip>
-                      )}
-                    </div>
+                      options={ROLES}
+                    />
                   </td>
                   <td data-label="Scans, 30 days">
                     {person.scans_last_30_days}
@@ -170,19 +165,15 @@ export default function People() {
                   <td className="nowrap" data-label="Joined">
                     {formatDate(person.created_at)}
                   </td>
-                  <td>
-                    <Button
-                      size="sm"
-                      disabled={update.isPending || person.id === actor?.id}
-                      onClick={() =>
-                        propose({
-                          user: person,
-                          patch: { disabled: !person.disabled },
-                        })
+                  <td data-label="Can sign in">
+                    <Switch
+                      label={`${person.email} can sign in`}
+                      checked={!person.disabled}
+                      disabled={person.id === actor?.id}
+                      onChange={(on) =>
+                        propose({ user: person, patch: { disabled: !on } })
                       }
-                    >
-                      {person.disabled ? "Enable account" : "Disable account"}
-                    </Button>
+                    />
                   </td>
                 </tr>
               ))}

@@ -1,7 +1,7 @@
 import * as React from "react"
 import { SlidersHorizontal, X } from "lucide-react"
 import { Button, chipVariants, cn } from "@blesser/ui"
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
+import { Popover, PopoverContent, PopoverTrigger } from "@blesser/ui/controls"
 
 export function FiltersButton({ count, children }: { count: number; children: React.ReactNode }) {
   return (

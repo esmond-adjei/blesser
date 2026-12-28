@@ -8,7 +8,7 @@ import {
 } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, EmptyState } from "@blesser/ui";
+import { Button, EmptyState, buttonVariants } from "@blesser/ui";
 import * as api from "./api";
 
 const AuthContext = createContext<{
@@ -136,8 +136,11 @@ export function RoleGuard({
       <EmptyState
         error
         title="An admin role is required"
-        description="Open the review queue or ask an admin to update your access."
-        action={<a href="/review">Open review queue</a>}
+        action={
+          <a href="/review" className={buttonVariants()}>
+            Open review queue
+          </a>
+        }
       />
     );
   return children;

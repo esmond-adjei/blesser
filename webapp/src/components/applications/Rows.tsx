@@ -2,7 +2,7 @@ import { cn } from "@blesser/ui"
 import type { Group } from "../../lib/applicationGroups"
 import type { Application } from "../../lib/types"
 import { moveBetweenRows } from "../../lib/rows"
-import { ActionContextMenu, ActionMenuButton } from "../ui/menu"
+import { ActionContextMenu, ActionMenuButton } from "@blesser/ui/controls"
 import type { ViewProps } from "./Board"
 import { AppMark, Prepared, StatusPicker } from "./parts"
 

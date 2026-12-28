@@ -1,5 +1,4 @@
-import { DateField } from "../components/ui/date-field"
-import { Select } from "../components/ui/select"
+import { DateField, Select, ActionContextMenu, useIsMobile, Switch } from "@blesser/ui/controls"
 import * as React from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import {
@@ -68,7 +67,6 @@ import { Segmented } from "../components/layout/PageHeader"
 import { NavIcon } from "../components/layout/navIcons"
 import { useShellHeader } from "../components/layout/shellHeader"
 import { ShareDialog } from "../components/share/ShareDialog"
-import { ActionContextMenu } from "../components/ui/menu"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -76,13 +74,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu"
-import { Switch } from "../components/settings/controls"
 import { OpportunityView } from "../components/opportunities/OpportunityView"
 import { Markers, TrackToggle, secondaryActions, type OpportunityHandlers } from "../components/opportunities/actions"
 import { Sheet, SheetContent, SheetTitle } from "../components/ui/shadcn/sheet"
 import { ActiveFilters, FiltersButton } from "../components/layout/Toolbar"
 import { moveBetweenRows } from "../lib/rows"
-import { useIsMobile } from "../hooks/use-mobile"
 import { useSplit } from "../hooks/use-split"
 
 const SORTS: { value: OpportunitySort; label: string }[] = [

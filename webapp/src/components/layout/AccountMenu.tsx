@@ -8,7 +8,7 @@ import { SITE_URL } from "../../lib/site"
 import { THEME_MODES, useTheme, parseTheme } from "../../lib/theme"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu"
 import { useIndicator } from "../ui/indicator"
-import { useIsMobile } from "../../hooks/use-mobile"
+import { useIsMobile } from "@blesser/ui/controls"
 import { GlobalSearch } from "../search/GlobalSearch"
 import { useUnread } from "./useUnread"
 

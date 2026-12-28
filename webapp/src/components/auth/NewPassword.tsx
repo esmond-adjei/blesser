@@ -1,7 +1,7 @@
 import * as React from "react"
 import { Field } from "@blesser/ui"
 import { newPasswordError } from "./password"
-import { PasswordInput } from "./PasswordInput"
+import { PasswordInput } from "@blesser/ui/controls"
 
 /** The length rule shows once typing starts and goes when it's met. */
 export const NewPassword = React.forwardRef<

@@ -4,7 +4,7 @@ import { toast } from "sonner"
 import { useTodoMutations } from "../../lib/opportunities"
 import { toastError } from "../../lib/toast"
 import type { Todo, TodoPriority } from "../../lib/types"
-import type { MenuAction } from "../ui/menu"
+import type { MenuAction } from "@blesser/ui/controls"
 
 /** Local yyyy-mm-dd: due dates are calendar days, not instants. */
 export function todayIso(offsetDays = 0): string {

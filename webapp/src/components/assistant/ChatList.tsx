@@ -6,7 +6,7 @@ import { assistantHref, groupChats, type AssistantChat } from "../../lib/assista
 import { moveBetweenRows } from "../../lib/rows"
 import { DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog"
 import { Skeleton } from "../ui/feedback"
-import { ActionContextMenu, ActionMenuButton, type MenuAction } from "../ui/menu"
+import { ActionContextMenu, ActionMenuButton, type MenuAction } from "@blesser/ui/controls"
 
 export type ChatEdit = { type: "rename" | "delete"; chat: AssistantChat }
 

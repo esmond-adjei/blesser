@@ -10,7 +10,7 @@ import { Saver } from "../../components/kit/Saver"
 import { GENDERS } from "../../components/kit/choices"
 import { CheckField, FormGrid, More, Repeatable, SecretField, SelectField, TagInput, TextAreaField, TextField } from "../../components/kit/parts"
 import { COUNTRY_OPTIONS } from "../../components/ui/country-select"
-import { useIsMobile } from "../../hooks/use-mobile"
+import { useIsMobile } from "@blesser/ui/controls"
 import { useAuth } from "../../lib/auth"
 import { filledMessage } from "../../lib/cvImport"
 import {

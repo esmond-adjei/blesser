@@ -1,4 +1,4 @@
-import { cn } from "@blesser/ui"
+import { cn } from "../lib"
 
 // Opaque, so the sun doesn't show through the step in front of it.
 const tint = (percent: number) => `color-mix(in srgb, var(--forest) ${percent}%, var(--panel))`

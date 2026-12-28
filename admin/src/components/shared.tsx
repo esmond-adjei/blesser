@@ -1,14 +1,24 @@
+import { useId, type ReactNode } from "react";
+import { AlertDialog as Alert, Dialog } from "radix-ui";
 import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
-import { Button, Chip, EmptyState, type ChipTone } from "@blesser/ui";
+  Button,
+  Chip,
+  EmptyState,
+  Input,
+  buttonVariants,
+  cn,
+  type ChipTone,
+} from "@blesser/ui";
+import {
+  Checkbox,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Switch,
+} from "@blesser/ui/controls";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowUpRight, Ellipsis, X } from "lucide-react";
+import { ArrowUpRight, Search, SlidersHorizontal, X } from "lucide-react";
 import { errorMessage, type Status } from "../lib/api";
 
 export const statusLabels: Record<Status, string> = {
@@ -28,70 +38,208 @@ const tones: Record<Status, ChipTone> = {
 export const StatusChip = ({ status }: { status: Status }) => (
   <Chip tone={tones[status]}>{statusLabels[status]}</Chip>
 );
-export const formatDate = (value: string | null | undefined) =>
-  value
-    ? new Intl.DateTimeFormat("en-GH", {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "Africa/Accra",
-      }).format(new Date(value))
-    : "Not recorded";
+export function formatDate(value: string | null | undefined) {
+  if (!value) return "Not recorded";
+  const date = new Date(value);
+  return new Intl.DateTimeFormat("en-GH", {
+    day: "numeric",
+    month: "short",
+    year:
+      date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Africa/Accra",
+  }).format(date);
+}
+/** The page's top bar, holding its title, tools and main action. */
 export function PageHeader({
   title,
-  description,
+  note,
+  tools,
   action,
+  tabs,
 }: {
   title: string;
-  description: string;
+  note?: string;
+  tools?: ReactNode;
   action?: ReactNode;
+  tabs?: ReactNode;
 }) {
   return (
-    <header className="page-header">
-      <div>
+    <header className={cn("page-header", tabs && "has-tabs")}>
+      <div className="page-bar">
         <h1>{title}</h1>
-        <p className="text-ink-secondary">{description}</p>
+        {note ? <span className="page-note">{note}</span> : null}
+        {tools ? <div className="page-tools">{tools}</div> : null}
+        {action ? <div className="page-action">{action}</div> : null}
       </div>
-      {action}
+      {tabs}
     </header>
   );
 }
-/** One pressed option in a sunk well, like the member app's view switcher. */
-export function Segmented<T extends string>({
+export function Tabs<T extends string>({
   label,
   value,
   options,
   onChange,
-  aside,
 }: {
   label: string;
   value: T;
   options: readonly (readonly [T, string])[];
   onChange: (value: T) => void;
-  aside?: ReactNode;
 }) {
   return (
-    <div className="tabs">
-      <div className="segmented" role="group" aria-label={label}>
-        {options.map(([key, text]) => (
-          <button
+    <div className="tabs" role="group" aria-label={label}>
+      {options.map(([key, text]) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={value === key}
+          onClick={() => onChange(key)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+export function SearchBox({
+  label,
+  value,
+  onChange,
+  className,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("search-box", className)}>
+      <Search aria-hidden="true" />
+      <Input
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  );
+}
+export function Filters({
+  count,
+  onClear,
+  children,
+}: {
+  count: number;
+  onClear: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          icon={<SlidersHorizontal />}
+          aria-label={count ? `Filters, ${count} on` : "Filters"}
+          data-tooltip="Filters"
+          className={cn(
+            "min-w-control-md px-2.5",
+            count &&
+              "border-forest/50 bg-forest-soft text-link hover:bg-forest-soft",
+          )}
+        >
+          {count ? <span className="tabular-nums">{count}</span> : null}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        collisionPadding={8}
+        aria-label="Filters"
+        className="nice-scroll max-h-(--radix-popover-content-available-height) w-72 space-y-4 overflow-y-auto p-4"
+      >
+        {children}
+        {count ? (
+          <Button size="sm" variant="quiet" className="-ml-3" onClick={onClear}>
+            Clear filters
+          </Button>
+        ) : null}
+      </PopoverContent>
+    </Popover>
+  );
+}
+export function CheckRow({
+  label,
+  checked,
+  onChange,
+}: {
+  label: ReactNode;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="check-row">
+      <Checkbox
+        id={id}
+        checked={checked}
+        onCheckedChange={(next) => onChange(next === true)}
+      />
+      <label htmlFor={id}>{label}</label>
+    </div>
+  );
+}
+export function SwitchRow({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="switch-row">
+      <span aria-hidden="true" onClick={() => onChange(!checked)}>
+        {label}
+      </span>
+      <Switch label={label} checked={checked} onChange={onChange} />
+    </div>
+  );
+}
+export function CategoryChecks({
+  legend,
+  options,
+  value,
+  onChange,
+}: {
+  legend: string;
+  options: Record<string, string>;
+  value: string[];
+  onChange: (value: string[]) => void;
+}) {
+  return (
+    <fieldset>
+      <legend>{legend}</legend>
+      <div className="check-group">
+        {Object.entries(options).map(([key, label]) => (
+          <CheckRow
             key={key}
-            type="button"
-            aria-pressed={value === key}
-            onClick={() => onChange(key)}
-          >
-            {text}
-          </button>
+            label={label}
+            checked={value.includes(key)}
+            onChange={(on) =>
+              onChange(on ? [...value, key] : value.filter((v) => v !== key))
+            }
+          />
         ))}
       </div>
-      {aside}
-    </div>
+    </fieldset>
   );
 }
 export function QueryState({
   query,
   empty,
   emptyTitle = "Nothing matches",
-  emptyDescription = "Clear a filter or try a different search.",
   children,
 }: {
   query: {
@@ -102,7 +250,6 @@ export function QueryState({
   };
   empty: boolean;
   emptyTitle?: string;
-  emptyDescription?: string;
   children: ReactNode;
 }) {
   if (query.isPending)
@@ -115,7 +262,8 @@ export function QueryState({
     return (
       <EmptyState
         error
-        title="This view could not be loaded"
+        className="py-24"
+        title="This could not be loaded"
         description={errorMessage(query.error)}
         action={
           <Button
@@ -128,8 +276,7 @@ export function QueryState({
         }
       />
     );
-  if (empty)
-    return <EmptyState title={emptyTitle} description={emptyDescription} />;
+  if (empty) return <EmptyState className="py-24" title={emptyTitle} />;
   return children;
 }
 export function useAction<T, R>(
@@ -182,29 +329,31 @@ export function Confirm({
   onCancel: () => void;
   danger?: boolean;
 }) {
-  const confirmRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    confirmRef.current?.focus();
-  }, []);
   return (
-    <section className="confirmation" role="region" aria-label={title}>
-      <h3>{title}</h3>
-      <p>{description}</p>
-      <MutationError error={error} />
-      <div className="actions">
-        <Button
-          ref={confirmRef}
-          variant={danger ? "danger" : "brand"}
-          disabled={busy}
-          onClick={onConfirm}
-        >
-          {busy ? "Saving…" : label}
-        </Button>
-        <Button disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </section>
+    <Alert.Root open onOpenChange={(open) => !open && !busy && onCancel()}>
+      <Alert.Portal>
+        <Alert.Overlay className="bl-scrim fixed inset-0 z-50 bg-scrim" />
+        <Alert.Content className="bl-modal confirm">
+          <Alert.Title className="type-title-3">{title}</Alert.Title>
+          <Alert.Description className="text-body text-ink-secondary">
+            {description}
+          </Alert.Description>
+          <MutationError error={error} />
+          <div className="confirm-actions">
+            <Alert.Cancel asChild>
+              <Button disabled={busy}>Cancel</Button>
+            </Alert.Cancel>
+            <Button
+              variant={danger ? "danger" : "primary"}
+              disabled={busy}
+              onClick={onConfirm}
+            >
+              {busy ? "Saving…" : label}
+            </Button>
+          </div>
+        </Alert.Content>
+      </Alert.Portal>
+    </Alert.Root>
   );
 }
 export function Panel({
@@ -212,44 +361,40 @@ export function Panel({
   onClose,
   children,
   wide = false,
+  bare = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  /** The content brings its own padding and heading. */
+  bare?: boolean;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    const previous = document.activeElement;
-    ref.current?.showModal();
-    return () => {
-      if (previous instanceof HTMLElement) previous.focus();
-    };
-  }, []);
   return (
-    <dialog
-      ref={ref}
-      className={`side-panel ${wide ? "wide" : ""}`}
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        close.current();
-      }}
-    >
-      <header className="panel-header">
-        <h2>{title}</h2>
-        <Button
-          variant="quiet"
-          icon={<X />}
-          aria-label="Close panel"
-          title="Close"
-          onClick={onClose}
-        />
-      </header>
-      <div className="panel-body">{children}</div>
-    </dialog>
+    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="bl-scrim fixed inset-0 z-40 bg-scrim" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus();
+          }}
+          className={cn("side-panel nice-scroll", wide && "wide")}
+        >
+          <header className="panel-header">
+            <Dialog.Title>{title}</Dialog.Title>
+            <Dialog.Close
+              aria-label="Close"
+              className={buttonVariants({ variant: "quiet", iconOnly: true })}
+            >
+              <X />
+            </Dialog.Close>
+          </header>
+          <div className={bare ? undefined : "panel-body"}>{children}</div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 export function Pagination({
@@ -267,6 +412,10 @@ export function Pagination({
 }) {
   if (offset === 0 && (total === undefined ? count < limit : total <= limit))
     return null;
+  const go = (target: HTMLElement, next: number) => {
+    target.closest(".page")?.scrollTo({ top: 0 });
+    onChange(next);
+  };
   return (
     <footer className="pagination">
       <span>
@@ -277,7 +426,7 @@ export function Pagination({
         <Button
           size="sm"
           disabled={offset === 0}
-          onClick={() => onChange(Math.max(0, offset - limit))}
+          onClick={(e) => go(e.currentTarget, Math.max(0, offset - limit))}
         >
           Previous
         </Button>
@@ -286,7 +435,7 @@ export function Pagination({
           disabled={
             total === undefined ? count < limit : offset + count >= total
           }
-          onClick={() => onChange(offset + limit)}
+          onClick={(e) => go(e.currentTarget, offset + limit)}
         >
           Next
         </Button>
@@ -294,6 +443,8 @@ export function Pagination({
     </footer>
   );
 }
+const isWeb = (href: string) =>
+  /^https?:\/\//i.test(href) && URL.canParse(href);
 export function SafeLink({
   href,
   children,
@@ -301,118 +452,11 @@ export function SafeLink({
   href: string;
   children: ReactNode;
 }) {
-  try {
-    const url = new URL(href);
-    if (url.protocol === "https:" || url.protocol === "http:")
-      return (
-        <a
-          className="text-link inline-flex min-h-6 items-center gap-1 self-start underline underline-offset-4"
-          href={href}
-          target="_blank"
-          rel="noreferrer"
-        >
-          {children}
-          <ArrowUpRight size={14} aria-hidden="true" />
-        </a>
-      );
-  } catch {
-    return <span>{children}: link unavailable</span>;
-  }
-  return <span>{children}: link unavailable</span>;
-}
-
-export type MenuItem = {
-  label: string;
-  icon: ReactNode;
-  onSelect: () => void;
-  disabled?: boolean;
-  danger?: boolean;
-};
-export function RowMenu({
-  label,
-  items,
-}: {
-  label: string;
-  items: MenuItem[];
-}) {
-  const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const hide = () => menu.current?.hidePopover();
-    window.addEventListener("scroll", hide, true);
-    window.addEventListener("resize", hide);
-    return () => {
-      window.removeEventListener("scroll", hide, true);
-      window.removeEventListener("resize", hide);
-    };
-  }, [open]);
-  const show = () => {
-    const box = menu.current;
-    const from = trigger.current?.getBoundingClientRect();
-    if (!box || !from || box.matches(":popover-open")) return;
-    box.showPopover();
-    const below = from.bottom + 4;
-    const fits = below + box.offsetHeight <= window.innerHeight - 8;
-    box.style.top = `${fits ? below : Math.max(8, from.top - 4 - box.offsetHeight)}px`;
-    box.style.left = `${Math.max(8, from.right - box.offsetWidth)}px`;
-    box
-      .querySelector<HTMLElement>("button:not(:disabled)")
-      ?.focus({ preventScroll: true });
-  };
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Tab") menu.current?.hidePopover();
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    const options = [
-      ...(menu.current?.querySelectorAll<HTMLElement>(
-        "button:not(:disabled)",
-      ) ?? []),
-    ];
-    const index = options.findIndex((el) => el === document.activeElement);
-    options[(index + step + options.length) % options.length]?.focus();
-  };
+  if (!isWeb(href)) return <span>{children}: link unavailable</span>;
   return (
-    <>
-      <Button
-        ref={trigger}
-        size="sm"
-        variant="quiet"
-        icon={<Ellipsis />}
-        aria-label={label}
-        title="More actions"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={show}
-      />
-      <div
-        ref={menu}
-        popover="auto"
-        role="menu"
-        aria-label={label}
-        className="row-menu"
-        onKeyDown={onKeyDown}
-        onToggle={(event) => setOpen(event.newState === "open")}
-      >
-        {items.map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            role="menuitem"
-            disabled={item.disabled}
-            data-danger={item.danger}
-            onClick={() => {
-              menu.current?.hidePopover();
-              item.onSelect();
-            }}
-          >
-            {item.icon}
-            {item.label}
-          </button>
-        ))}
-      </div>
-    </>
+    <a className="text-link-out" href={href} target="_blank" rel="noreferrer">
+      {children}
+      <ArrowUpRight size={14} aria-hidden="true" />
+    </a>
   );
 }

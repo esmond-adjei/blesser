@@ -2,7 +2,7 @@ import * as React from "react"
 import { Button, cn } from "@blesser/ui"
 import { applyCv, cvSuggestions, defaultChoice, type CvProfile, type Suggestion } from "../../lib/cvImport"
 import type { ProfileInput } from "../../lib/kitTypes"
-import { Checkbox } from "../ui/checkbox"
+import { Checkbox } from "@blesser/ui/controls"
 import { DialogBody, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog"
 
 export function Review({ profile, found, onBack, onClose, onApply }: {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { Button, Field, Logo, Wordmark } from "@blesser/ui";
+import { ClimbScene, PasswordInput } from "@blesser/ui/controls";
 import { useMutation } from "@tanstack/react-query";
 import * as api from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -31,60 +32,50 @@ export default function SignIn() {
     );
   if (user) return <Navigate to={destination} replace />;
   return (
-    <main className="signin">
-      <div className="signin-intro">
-        <span className="wordmark">
-          <Logo title="" motion="sunrise" />
-          <Wordmark motion="sunrise" />
-          <span className="wordmark-tag">Admin</span>
-        </span>
-        <h1>
-          Good finds.
-          <br />
-          Thoughtfully published.
-        </h1>
-        <p>
-          Review discoveries, curate the catalog and help the right
-          opportunities reach people.
-        </p>
-        <span className="signin-sun" aria-hidden="true" />
-      </div>
-      <form
-        className="signin-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          signIn.mutate();
-        }}
-      >
-        <h2>Sign in to your workspace</h2>
-        <p className="text-ink-secondary">
-          Use your verified editor or admin account.
-        </p>
-        <Field
-          label="Email address"
-          type="email"
-          autoComplete="username"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <Field
-          label="Password"
-          type="password"
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <MutationError error={signIn.error} />
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          disabled={signIn.isPending}>
-          {signIn.isPending ? "Signing in…" : "Sign in"}
-        </Button>
-      </form>
-    </main>
+    <div className="signin">
+      <span className="wordmark">
+        <Logo title="" />
+        <Wordmark />
+        <span className="wordmark-tag">Admin</span>
+      </span>
+      <aside>
+        <ClimbScene className="w-full" />
+      </aside>
+      <main>
+        <h1>Sign in</h1>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            signIn.mutate();
+          }}
+        >
+          <Field
+            label="Email"
+            type="email"
+            autoComplete="username"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <Field label="Password">
+            <PasswordInput
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Field>
+          <MutationError error={signIn.error} />
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            disabled={signIn.isPending}
+          >
+            {signIn.isPending ? "Signing in…" : "Sign in"}
+          </Button>
+        </form>
+      </main>
+    </div>
   );
 }
