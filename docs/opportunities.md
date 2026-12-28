@@ -96,7 +96,7 @@ A check reads the source page through the shared page cache first, without a mod
 | Otherwise changed | Agent check | Recorded as closed |
 | Unreachable (timeouts, 5xx, robots) | Nothing changes; retried in a day | Same |
 
-An agent check is a `reverify_opportunity` task, at most `max_agent_checks` (20) a day, grouped into one scan per pass with the focus "Scheduled listing checks". These scans belong to `OPPORTUNITY_SWEEP_EMAIL`'s account, or the earliest active admin, and send no "scan finished" notification; without either account, changed pages are recorded and retried later. The agent re-reads the page and saves the current facts through the usual grounding checks. A confirmed save stamps `verified_at` and stores the page's content hash, so the next check of an unchanged page needs no model. For an archived listing the save reopens it (see above). When a scheduled check cannot confirm a published listing, the listing goes to review with `review_reason = source_changed`; a staff-requested check only records `check_outcome = unconfirmed`.
+An agent check is a `reverify_opportunity` task, at most `max_agent_checks` (20) a day, grouped into one scan per pass with the focus "Scheduled listing checks". These scans belong to `OPPORTUNITY_SWEEP_EMAIL`'s account, or the earliest active admin, and send no "scan finished" notification; without either account, changed pages are recorded and retried later. In batch mode (the default) the check reads the listing's own source and application pages, follows a repost to its official page, and asks the model once whether they confirm it; with no readable official page it calls no model. When a published listing's page states one different deadline, that date replaces the old one; several dates send it to review. In the other modes the agent re-reads the page. Both save the current facts through the usual grounding checks. A confirmed save stamps `verified_at` and stores the page's content hash, so the next check of an unchanged page needs no model. For an archived listing the save reopens it (see above). When a scheduled check cannot confirm a published listing, the listing goes to review with `review_reason = source_changed`; a staff-requested check only records `check_outcome = unconfirmed`.
 
 Each listing keeps `checked_at`, `check_outcome` and `source_hash`. Members already see "Checked N days ago" from `verified_at`. Staff see both on the admin listing. The settings are editable under "Listing checks" in admin Settings.
 
@@ -233,7 +233,7 @@ An agent no longer has to spend turns trying to save something when no useful le
 
 ### Batch scans
 
-`SCAN_AGENT_MODE=batch` replaces the agent and the one-page-at-a-time pipeline in discovery scans (`opportunities/batch.py`). The default stays `planner`. "My sources" checks keep the agent.
+`SCAN_AGENT_MODE=batch`, the default, replaces the agent and the one-page-at-a-time pipeline in discovery scans (`opportunities/batch.py`) and the agent in listing checks (`opportunities/recheck.py`). Set it to `planner` to go back to the agent. "My sources" checks always keep the agent.
 
 1. One model call writes `BATCH_QUERIES` (10) searches from the audience, region, focus notes and listing types. The searches run together.
 2. Results that look like an opportunity become candidates, along with opportunity links on the member's sites. A scan without focus notes or listing types also takes up to `BATCH_MAX_QUEUED` (20) of the crawler's waiting candidates.

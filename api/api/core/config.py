@@ -74,7 +74,7 @@ class Settings(BaseSettings):
     reverify_max_turns: int = 8
     # "planner": the scan agent only searches and queues pages; the pipeline reads them.
     # "batch": one call writes the searches, then pages are read and extracted together.
-    scan_agent_mode: str = "planner"
+    scan_agent_mode: str = "batch"
     batch_queries: int = 10
     batch_max_pages: int = 60
     batch_max_queued: int = 20

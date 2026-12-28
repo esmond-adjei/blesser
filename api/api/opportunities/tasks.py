@@ -400,6 +400,13 @@ async def run_reverify_opportunity(
     started = utcnow_naive()
     ctx = ToolContext(session=session, run=scan)
     ctx.reverify_id = row.id
+    if settings.scan_agent_mode == "batch":
+        from api.opportunities.recheck import recheck
+
+        text = await recheck(session, row, ctx, on_event)
+        await record_agent_check(session, task, started)
+        await session.commit()
+        return {"final_text": text, "turns": 1}
     cycle = (
         " It closed earlier: if the page now advertises a new cycle, save it with that"
         " cycle's title and deadline; otherwise do not save."

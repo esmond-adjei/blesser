@@ -949,3 +949,140 @@ def test_scheduled_agent_check_reopens_a_new_cycle_end_to_end(monkeypatch):
     row = read(id)
     assert row.status == "published" and row.title == "Seed Grant 2027"
     assert row.deadline_date == ahead and row.check_outcome == "reopened"
+
+
+def _recheck(monkeypatch, id, served, **verdict):
+    """Run one scheduled check in batch mode; returns the listing and the model calls."""
+    from api.agent.llm.base import LLMResponse, ToolCall
+    from api.core.config import settings
+    from api.opportunities import recheck
+    from api.scans import queue
+
+    monkeypatch.setattr(settings, "scan_agent_mode", "batch")
+    calls = []
+
+    async def read_page(url, need=None):
+        return served
+
+    class Model:
+        async def chat(self, messages, **kwargs):
+            calls.append(messages)
+            return LLMResponse(
+                tool_calls=[
+                    ToolCall(
+                        id="c",
+                        name="report_check",
+                        arguments={
+                            "verdict": "open",
+                            "page_url": URL,
+                            "official": True,
+                            "title": "Seed Grant",
+                            "deadline": "",
+                            "rolling": False,
+                            "eligibility": "",
+                            "reason": "Read the page.",
+                            **verdict,
+                        },
+                    )
+                ]
+            )
+
+    monkeypatch.setattr(recheck, "get_page", read_page)
+    monkeypatch.setattr(recheck, "get_provider", Model)
+
+    async def process():
+        async with SessionLocal() as session:
+            owner = (await session.execute(select(User.id))).scalars().first()
+            scan = Scan(
+                user_id=owner,
+                region="Ghana",
+                categories=["startup"],
+                focus="",
+                kind=CHECK_KIND,
+                status="running",
+            )
+            session.add(scan)
+            await session.flush()
+            task = ScanTask(
+                scan_id=scan.id,
+                user_id=owner,
+                task_type="reverify_opportunity",
+                target=id,
+                status=TaskStatus.running,
+                metrics={"scheduled_check": True},
+            )
+            session.add(task)
+            await session.commit()
+            await queue.process_claimed(session, task)
+            await session.refresh(task)
+            assert task.status == TaskStatus.done, task.error
+
+    run(process())
+    return read(id), calls
+
+
+def _seed_page(text, **metadata):
+    filler = " Accra Fund backs founders across Ghana with small grants and advice." * 3
+    return page(f"Seed Grant by Accra Fund. {text}{filler}", **metadata)
+
+
+def test_batch_check_confirms_an_open_listing_with_one_call(monkeypatch):
+    staff("admin")
+    id = add("Seed Grant")
+    row, calls = _recheck(monkeypatch, id, _seed_page("Apply any time this year."))
+    assert len(calls) == 1
+    assert row.status == "published" and row.check_outcome == "verified"
+
+
+@pytest.mark.parametrize(
+    "verdict", [{"verdict": "closed"}, {"verdict": "not_stated"}, {"official": False}]
+)
+def test_batch_check_sends_an_unconfirmed_listing_to_review(monkeypatch, verdict):
+    staff("admin")
+    id = add("Seed Grant")
+    row, _ = _recheck(monkeypatch, id, _seed_page("Closed."), **verdict)
+    assert row.status == "in_review" and row.review_reason == "source_changed"
+
+
+def test_batch_check_calls_no_model_without_a_readable_page(monkeypatch):
+    staff("admin")
+    id = add("Seed Grant")
+    row, calls = _recheck(monkeypatch, id, Page(url=URL, error="http_403"))
+    assert not calls and row.check_outcome == "unconfirmed"
+
+
+@pytest.mark.parametrize(("extra", "status"), [("", "published"), ("x", "in_review")])
+def test_batch_check_moves_a_deadline_only_when_the_page_states_one(
+    monkeypatch, extra, status
+):
+    staff("admin")
+    today = opp_service.today()
+    old, new, other = (today + timedelta(days=n) for n in (20, 50, 80))
+    id = add("Seed Grant", deadline=old.isoformat(), deadline_date=old)
+    text = f"Deadline: {new.isoformat()}."
+    if extra:
+        text += f"\n\nDeadline: {other.isoformat()}."
+    row, _ = _recheck(monkeypatch, id, _seed_page(text), deadline=new.isoformat())
+    assert row.status == status
+    assert row.deadline_date == (old if extra else new)
+
+
+def test_batch_check_reopens_a_new_cycle(monkeypatch):
+    staff("admin")
+    today = opp_service.today()
+    id = add(
+        "Seed Grant 2026",
+        status="archived",
+        deadline="2026-01-10",
+        deadline_date=today - timedelta(days=100),
+    )
+    ahead = today + timedelta(days=45)
+    row, _ = _recheck(
+        monkeypatch,
+        id,
+        _seed_page(f"Seed Grant 2027. Deadline: {ahead.isoformat()}."),
+        title="Seed Grant 2027",
+        deadline=ahead.isoformat(),
+    )
+    assert row.status == "published" and row.title == "Seed Grant 2027"
+    assert row.deadline_date == ahead and row.check_outcome == "reopened"
