@@ -3,7 +3,7 @@ import { Link, NavLink } from "react-router-dom"
 import { Logo, Wordmark, cn } from "@blesser/ui"
 
 /** Bumped with api TERMS_VERSION when either notice changes. */
-export const TERMS_VERSION = "2026-11-07"
+export const TERMS_VERSION = "2026-12-28"
 
 /** Operator contact for privacy and removal requests (build-time). */
 const CONTACT = import.meta.env.VITE_CONTACT_EMAIL as string | undefined
@@ -62,21 +62,24 @@ export function Privacy() {
     <LegalShell title="Privacy notice">
       <Section title="What we store about you">
         <ul>
-          <li>Your account: email, a hashed password (or your Google sign-in) and display name.</li>
-          <li>What you track: applications, their checklists and notes, to-dos, and your notification settings.</li>
-          <li>Scans you start, with their agent traces (searches, pages read, tool calls), deleted 90 days after a scan finishes.</li>
-          <li>Opportunities you share, which become part of the public catalogue once published.</li>
+          <li>Your account: email, display name, and a hashed password or your Google sign-in.</li>
+          <li>What you track: applications, checklists, notes, to-dos and notification settings.</li>
+          <li>Your Apply kit: profile, projects, documents and saved answers. National ID and passport details are encrypted.</li>
+          <li>Your chats with the Assistant.</li>
+          <li>From the browser extension: corrections you ask it to remember, and problems you report. It reads a page only when you ask it to fill one, and never submits a form for you.</li>
+          <li>Scans you start. Their activity logs are deleted 90 days after a scan finishes.</li>
+          <li>Opportunities you share.</li>
         </ul>
         <p className="mt-2">
-          Deleting your account in Settings removes all of it except opportunities in the public catalogue.
+          Deleting your account in Settings removes all of this, except opportunities already in the catalogue.
         </p>
       </Section>
       <Section title="Who else sees it">
         <ul>
-          <li>The opportunity catalogue is public. Nothing else you store is.</li>
-          <li>Your calendar link is private: anyone who has it can see your deadlines and dated to-dos. Make a new one in To-dos if it leaks.</li>
-          <li>Scans send search queries, including any focus notes you give, to the web search provider and the language model provider this service uses, and fetch public web pages.</li>
-          <li>The Assistant can search the web too. In a chat that has read your own records, the query is written from your latest message alone and leaves out personal details.</li>
+          <li>Some opportunities are public and some are for members only. Everything else you store is private to you, unless you share it.</li>
+          <li>Anyone with your calendar link can see your deadlines and dated to-dos. If it leaks, replace it in Settings, under Account.</li>
+          <li>Scans, the Assistant, reading your CV and drafting answers use outside AI and web search companies. They receive what the task needs, such as your request, your CV's text or parts of your Apply kit. The ID and passport details saved in your profile are never sent.</li>
+          <li>Emails are delivered by an outside email company.</li>
         </ul>
         <p className="mt-2">Nothing is sold.</p>
       </Section>

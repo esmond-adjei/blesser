@@ -185,7 +185,7 @@ class Settings(BaseSettings):
     auth_login_attempts: int = 5
     auth_login_window_seconds: int = 60
     # Bump when the Terms or Privacy notice change; stored per account at sign-up.
-    terms_version: str = "2026-11-07"
+    terms_version: str = "2026-12-28"
     # Google sign-in shows when both are set. Redirect URI: {APP_BASE_URL}/auth/callback/google
     oauth_google_client_id: str = ""
     oauth_google_client_secret: str = ""
