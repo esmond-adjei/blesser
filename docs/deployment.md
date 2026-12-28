@@ -17,7 +17,7 @@ The API publishes port 8000 on `127.0.0.1` only (`API_BIND`); browsers reach it 
 
 ## Production
 
-`docker-compose.prod.yml` runs the images that the Images workflow publishes for AMD64 and ARM64 when `deploy` is pushed. It sets `APP_ENV=production`, publishes no ports, and refuses to start while a required setting is missing. Set `IMAGE_PREFIX` and a release `IMAGE_TAG` (the short commit SHA), then:
+`docker-compose.prod.yml` runs the images that the Images workflow publishes for AMD64 and ARM64 when `deploy` is pushed. It sets `APP_ENV=production`, publishes no ports, and refuses to start while a required setting is missing. Set `IMAGE_PREFIX` and a release `IMAGE_TAG` (`sha-` and the short commit SHA), then:
 
 ```bash
 docker compose -f docker-compose.prod.yml up -d
