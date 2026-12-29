@@ -271,7 +271,7 @@ def _site() -> str:
 
 
 #: Keep in step with DESIGN_VERSION in site/src/lib/share/render.ts.
-IMAGE_DESIGN = "2"
+IMAGE_DESIGN = "3"
 
 
 def _version(opp: m.Opportunity) -> str:

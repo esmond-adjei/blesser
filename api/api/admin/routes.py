@@ -18,7 +18,7 @@ from api.core.db import get_session, like_pattern
 from api.core.exceptions import BadRequestError, NotFoundError
 from api.editorial import models as m
 from api.editorial import service as editorial
-from api.opportunities import dedupe
+from api.opportunities import dedupe, weekly
 from api.opportunities import service as opportunities
 from api.opportunities.models import (
     DuplicateDismissal,
@@ -666,6 +666,23 @@ async def delete_collection(
         session, staff, "collection.delete", "collection", id, before, None, request
     )
     return {"status": "deleted"}
+
+
+@router.get("/weekly-post", response_model=list[weekly.WeeklyChoice])
+async def weekly_choices(
+    session: AsyncSession = Depends(get_session), staff: User = Depends(get_staff)
+):
+    return await weekly.choices(session)
+
+
+@router.post("/weekly-post", response_model=weekly.WeeklyPost)
+async def weekly_post(
+    req: weekly.WeeklyRequest,
+    session: AsyncSession = Depends(get_session),
+    staff: User = Depends(get_staff),
+):
+    """The pictures and message for these picks; nothing is stored or sent."""
+    return await weekly.post(session, req)
 
 
 @router.get("/site", response_model=SiteContent)

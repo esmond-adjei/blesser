@@ -13,6 +13,7 @@ import {
   Rows3,
   CopyCheck,
   Layers,
+  Megaphone,
   Radar,
   Rss,
   Flag,
@@ -33,6 +34,7 @@ import Review from "./pages/Review";
 import Opportunities from "./pages/Opportunities";
 import Duplicates from "./pages/Duplicates";
 import Curation from "./pages/Curation";
+import Weekly from "./pages/Weekly";
 import Scans from "./pages/Scans";
 import Reports from "./pages/Reports";
 import Sources from "./pages/Sources";
@@ -50,6 +52,7 @@ const navigation: {
       { path: "/opportunities", label: "Opportunities", icon: Rows3 },
       { path: "/duplicates", label: "Duplicates", icon: CopyCheck },
       { path: "/curation", label: "Curation", icon: Layers },
+      { path: "/weekly", label: "Weekly post", icon: Megaphone },
       { path: "/scans", label: "Scans", icon: Radar },
       { path: "/sources", label: "Sources", icon: Rss },
       { path: "/reports", label: "Reports", icon: Flag },
@@ -219,6 +222,7 @@ export default function App() {
             <Route path="opportunities" element={<Opportunities />} />
             <Route path="duplicates" element={<Duplicates />} />
             <Route path="curation" element={<Curation />} />
+            <Route path="weekly" element={<Weekly />} />
             <Route path="scans" element={<Scans />} />
             <Route path="sources" element={<Sources />} />
             <Route path="reports" element={<Reports />} />

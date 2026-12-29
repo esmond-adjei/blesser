@@ -4,6 +4,7 @@
 
 ### Blesser
 
+- Admin: a Weekly post page picks the five opportunities closing soonest, lets staff change them and shorten their names, and gives a picture and message to share on WhatsApp.
 - A public opportunity catalogue for startups, researchers and students in Ghana: grants, accelerators, incubators, fellowships, scholarships, internships, competitions and calls for proposals. Browse without an account; filter by audience, kind, country, closing date and keyword.
 - Discovery agents add opportunities with `save_opportunity`. A save must cite a page fetched in the same task, the page must name the opportunity, and a stated deadline must appear on it. Duplicates merge into one listing.
 - Scans: start one, follow its activity log as it runs, stop or delete it. Members can repeat a scan weekly and hear only about new finds; admins schedule catalogue scans daily, every 3 days or weekly, within per-hour and daily token caps. Runs report new and updated listings.

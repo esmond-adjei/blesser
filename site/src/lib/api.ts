@@ -150,6 +150,7 @@ export const api = {
   calendar: (slug: string) => request(`${slugPath(slug)}/calendar.ics`),
   shareKit: (slug: string) => get<ShareKit>(`${slugPath(slug)}/share`),
   shared: (token: string) => get<SharedTeaser>(`/shared/${encodeURIComponent(token)}`),
+  weekly: (token: string) => get<{ items: { name: string; who: string; date: string }[] }>(`/weekly/${encodeURIComponent(token)}`),
   facets: () => get<Facets>("/facets"),
   collections: () => get<PublicCollection[]>("/collections"),
   collection: (slug: string) => get<PublicCollection>(`/collections/${encodeURIComponent(slug)}`),

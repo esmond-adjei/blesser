@@ -109,6 +109,18 @@ const collectionSchema = s.shape({
   position: s.number,
   published: s.boolean,
 });
+const weeklyChoiceSchema = s.shape({
+  id: s.text,
+  title: s.text,
+  name: s.text,
+  who: s.text,
+  deadline_date: s.text,
+});
+const weeklyPostSchema = s.shape({
+  square: s.text,
+  story: s.text,
+  message: s.text,
+});
 const siteSchema = s.shape({
   hero_title: s.text,
   hero_subtitle: s.text,
@@ -262,6 +274,7 @@ export type OpportunityDetail = ReturnType<typeof detailSchema>;
 export type AuditEntry = ReturnType<typeof auditSchema>;
 export type StaffUser = ReturnType<typeof userSchema>;
 export type Collection = ReturnType<typeof collectionSchema>;
+export type WeeklyChoice = ReturnType<typeof weeklyChoiceSchema>;
 export type SiteContent = ReturnType<typeof siteSchema>;
 export type Settings = ReturnType<typeof settingsSchema>;
 export type DuplicatePair = ReturnType<typeof duplicatePairSchema>;
@@ -561,6 +574,10 @@ export const updateCollection = (id: string, body: CollectionInput) =>
   request(`/collections/${idPath(id)}`, collectionSchema, "PATCH", body);
 export const deleteCollection = (id: string) =>
   request(`/collections/${idPath(id)}`, () => undefined, "DELETE");
+export const weeklyChoices = () =>
+  request("/weekly-post", s.array(weeklyChoiceSchema));
+export const weeklyPost = (items: { id: string; name: string }[]) =>
+  request("/weekly-post", weeklyPostSchema, "POST", { items });
 export const site = () => request("/site", siteSchema);
 export const updateSite = (body: SiteContent) =>
   request("/site", siteSchema, "PUT", body);

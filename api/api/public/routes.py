@@ -11,7 +11,7 @@ from api.core.exceptions import NotFoundError
 from api.core.ratelimit import enforce
 from api.editorial import models as m
 from api.editorial import service as editorial
-from api.opportunities import service, share
+from api.opportunities import service, share, weekly
 from api.opportunities.models import Opportunity, OpportunityCategory, OpportunityKind
 from api.opportunities.schemas import OpportunityFacets
 from api.public import schemas
@@ -129,6 +129,14 @@ async def shared(token: str, session: AsyncSession = Depends(get_session)):
     if row is None or not share.shareable(row):
         raise NotFoundError("Shared opportunity not found")
     return share.teaser(row)
+
+
+@router.get("/weekly/{token}", response_model=weekly.WeeklyCard)
+async def weekly_card(token: str):
+    card = weekly.read_token(token)
+    if card is None:
+        raise NotFoundError("Weekly post not found")
+    return card
 
 
 @router.post("/submissions", status_code=201)
