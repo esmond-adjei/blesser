@@ -1,9 +1,13 @@
 ---
 import { buttonVariants, cn } from "@blesser/ui"
 import type { ShareKit } from "../lib/api"
+import facebook from "../assets/social/facebook.svg?raw"
+import linkedin from "../assets/social/linkedin.svg?raw"
+import whatsapp from "../assets/social/whatsapp.svg?raw"
+import x from "../assets/social/x.svg?raw"
 import { quickLinks } from "../lib/share/links"
 import { SIZES } from "../lib/share/model"
-import { CloseIcon, CopyIcon, DownloadIcon, LinkIcon, ShareIcon } from "./icons"
+import { CloseIcon, CopyIcon, DownloadIcon, LinkIcon, MailIcon, ShareIcon } from "./icons"
 
 interface Props {
   kit: ShareKit
@@ -21,97 +25,118 @@ const captions = [
   { key: "short", label: "Short" },
   { key: "hashtags", label: "Hashtags" },
 ] as const
+const logos: Record<string, string> = { WhatsApp: whatsapp, X: x, LinkedIn: linkedin, Facebook: facebook }
 const segment =
-  "flex h-8 w-full items-center justify-center rounded-full px-1.5 text-callout text-ink-secondary peer-checked:bg-surface peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-focus hover:text-ink"
+  "flex h-8 w-full items-center justify-center rounded-full px-3 whitespace-nowrap text-callout text-ink-secondary peer-checked:bg-surface peer-checked:font-medium peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-focus hover:text-ink dark:peer-checked:bg-surface-raised"
 ---
 
-<div data-share-root data-images={JSON.stringify(kit.images)} data-captions={JSON.stringify(kit.captions)} data-url={kit.share_url} data-title={title} data-slug={slug}>
-  <button type="button" data-share-open aria-label="Share" title="Share" class={cn(buttonVariants({ variant: "quiet", iconOnly: true }))}>
+<div data-share-root data-images={JSON.stringify(kit.images)} data-captions={JSON.stringify(kit.captions)} data-url={kit.share_url} data-title={title} data-slug={slug} class="max-sm:flex-1">
+  <button type="button" data-share-open class={cn(buttonVariants({ variant: "quiet" }), "bg-sun-soft text-sun-ink hover:bg-sun-soft/70 max-sm:w-full")}>
     <ShareIcon />
+    Share
   </button>
 
   <dialog
     data-share-dialog
     aria-labelledby="share-title"
-    class="m-auto max-h-[92dvh] w-[min(720px,calc(100vw-2rem))] overflow-hidden rounded-lg bg-surface-raised p-0 text-ink shadow-elevation-3 backdrop:bg-scrim"
+    class="m-auto max-h-[94dvh] w-[min(1040px,calc(100vw-2rem))] max-w-none overflow-hidden rounded-xl bg-surface-raised p-0 text-ink shadow-elevation-3 backdrop:bg-scrim max-sm:mb-0 max-sm:w-full max-sm:rounded-b-none"
   >
-    <div class="flex max-h-[92dvh] flex-col">
-      <div class="flex items-center justify-between gap-4 px-5 pt-5 sm:px-6">
-        <h2 id="share-title" class="m-0 type-title-2 text-ink">Share</h2>
-        <button type="button" data-share-close aria-label="Close" title="Close" class={cn(buttonVariants({ variant: "quiet", iconOnly: true }), "-mr-2")}>
-          <CloseIcon />
-        </button>
+    <button type="button" data-share-close aria-label="Close" title="Close" class={cn(buttonVariants({ variant: "quiet", iconOnly: true }), "absolute top-4 right-4 z-10 bg-surface-raised")}>
+      <CloseIcon />
+    </button>
+    <div class="nice-scroll grid max-h-[94dvh] overflow-y-auto overscroll-contain md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+      <div class="flex min-w-0 flex-col items-center justify-between gap-5 bg-forest-soft px-5 pt-16 pb-5 md:min-h-[640px] md:p-8">
+        <div class="grid h-[280px] w-full flex-1 place-items-center md:h-auto md:min-h-[460px]">
+          <img
+            data-share-preview
+            src={kit.images.square}
+            loading="lazy"
+            alt={`Share image for ${title}`}
+            width={SIZES.square.width}
+            height={SIZES.square.height}
+            class="h-auto max-h-[280px] w-auto max-w-full rounded-md shadow-elevation-2 md:max-h-[460px]"
+          />
+        </div>
+        <div class="flex w-full flex-wrap items-center justify-center gap-3 min-[380px]:justify-between">
+          <fieldset class="m-0 flex min-w-0 rounded-full border-0 bg-canvas/70 p-0 px-1">
+            <legend class="sr-only">Image shape</legend>
+            {
+              formats.map((f, i) => (
+                <label class="flex h-control-md cursor-pointer items-center">
+                  <input type="radio" name="share-format" value={f.key} checked={i === 0} class="peer sr-only" />
+                  <span class={segment}>{f.label}</span>
+                </label>
+              ))
+            }
+          </fieldset>
+          <a data-share-download href={kit.images.square} download={`blesser-${slug}-square.png`} class={buttonVariants({ variant: "primary" })}>
+            <DownloadIcon />
+            Download
+          </a>
+        </div>
       </div>
 
-      <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-6 sm:px-6">
-        <div class="grid gap-6 sm:grid-cols-2">
-          <div class="flex min-w-0 flex-col gap-3">
-            <fieldset class="m-0 flex min-w-0 rounded-full border-0 bg-surface-sunk p-0 px-1">
-              <legend class="sr-only">Image shape</legend>
-              {
-                formats.map((f, i) => (
-                  <label class="flex h-control-md flex-1 cursor-pointer items-center">
-                    <input type="radio" name="share-format" value={f.key} checked={i === 0} class="peer sr-only" />
-                    <span class={segment}>{f.label}</span>
-                  </label>
-                ))
-              }
-            </fieldset>
-            <div class="grid h-[260px] place-items-center">
-              <img data-share-preview src={kit.images.square} loading="lazy" alt={`Share image for ${title}`} width={SIZES.square.width} height={SIZES.square.height} class="h-auto max-h-[260px] w-auto max-w-full rounded-sm" />
-            </div>
-            <a data-share-download href={kit.images.square} download={`blesser-${slug}-square.png`} class={buttonVariants({ variant: "secondary" })}>
-              <DownloadIcon />
-              Download image
-            </a>
-          </div>
+      <div class="flex min-w-0 flex-col gap-7 p-5 md:p-8">
+        <h2 id="share-title" class="m-0 pr-12 type-title-1 text-ink">Pass it on.</h2>
 
-          <div class="flex min-w-0 flex-col gap-3">
+        <button type="button" data-share-native hidden class={cn(buttonVariants({ variant: "primary", size: "lg" }), "[[hidden]]:hidden")}>
+          <ShareIcon />
+          Share image and caption
+        </button>
+
+        <ul class="m-0 grid list-none grid-cols-5 gap-2 max-[379px]:gap-1 p-0">
+          {
+            quickLinks(kit, title).map((l) => (
+              <li>
+                <a href={l.href} target="_blank" rel="noopener noreferrer" class="group flex flex-col items-center gap-2 rounded-md text-center text-footnote whitespace-nowrap text-ink max-[379px]:text-[11px] no-underline">
+                  <span class="grid size-14 place-items-center rounded-full bg-forest-soft max-[379px]:size-11 text-link transition-colors duration-160 group-hover:bg-forest group-hover:text-on-forest [&_svg]:size-[22px]">
+                    {logos[l.label] ? <span class="contents [&_svg]:fill-current" aria-hidden="true" set:html={logos[l.label]!.replace(/<title>.*?<\/title>/, "")} /> : <MailIcon />}
+                  </span>
+                  {l.label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+
+        <div class="flex items-center gap-2 rounded-full border border-input-border py-1 pr-1 pl-5">
+          <span class="min-w-0 flex-1 truncate text-callout text-ink-secondary">{kit.share_url.replace(/^https?:\/\//, "")}</span>
+          <button type="button" data-share-copy-link class={buttonVariants({ variant: "quiet" })}>
+            <LinkIcon />
+            Copy link
+          </button>
+        </div>
+
+        <div class="flex min-h-0 flex-1 flex-col rounded-md border border-input-border focus-within:border-focus">
+          <textarea
+            data-share-text
+            readonly
+            aria-label="Caption"
+            class="nice-scroll min-h-44 w-full flex-1 resize-none rounded-md bg-transparent px-5 pt-4 text-body text-ink outline-none sm:text-callout"
+          >{kit.captions.standard}</textarea>
+          <div class="flex flex-wrap items-center justify-between gap-2 p-1.5">
             <fieldset class="m-0 flex min-w-0 rounded-full border-0 bg-surface-sunk p-0 px-1">
-              <legend class="sr-only">Caption</legend>
+              <legend class="sr-only">Caption length</legend>
               {
                 captions.map((c, i) => (
-                  <label class="flex h-control-md flex-1 cursor-pointer items-center">
+                  <label class="flex h-control-md cursor-pointer items-center">
                     <input type="radio" name="share-caption" value={c.key} checked={i === 0} class="peer sr-only" />
                     <span class={segment}>{c.label}</span>
                   </label>
                 ))
               }
             </fieldset>
-            <textarea
-              data-share-text
-              readonly
-              aria-label="Caption text"
-              class="h-[260px] w-full resize-none rounded-md border border-input-border bg-surface p-3 text-body text-ink focus:border-focus sm:text-callout"
-            >{kit.captions.standard}</textarea>
-            <button type="button" data-share-copy-text class={buttonVariants({ variant: "secondary" })}>
+            <button type="button" data-share-copy-text class={buttonVariants({ variant: "quiet" })}>
               <CopyIcon />
-              Copy caption
+              Copy
             </button>
           </div>
         </div>
 
-        <div class="mt-6 flex flex-wrap items-center gap-x-1 gap-y-2 border-t border-separator pt-4">
-          <button type="button" data-share-native hidden class={cn(buttonVariants({ variant: "primary" }), "mr-1 [[hidden]]:hidden")}>
-            <ShareIcon />
-            Share
-          </button>
-          <button type="button" data-share-copy-link class={cn(buttonVariants({ variant: "secondary" }), "mr-1")}>
-            <LinkIcon />
-            Copy link
-          </button>
-          {
-            quickLinks(kit, title).map((l) => (
-              <a href={l.href} target="_blank" rel="noopener noreferrer" class={cn(buttonVariants({ variant: "quiet" }), "px-3 text-link")}>
-                {l.label}
-              </a>
-            ))
-          }
-        </div>
-        <p class="m-0 mt-4 text-footnote text-ink-secondary">{kit.disclaimer}</p>
+        <p class="m-0 text-footnote text-ink-secondary">{kit.disclaimer}</p>
+        <p data-share-error role="alert" hidden class="m-0 rounded-md bg-critical-soft px-4 py-3 text-callout text-critical"></p>
+        <p data-share-status role="status" aria-live="polite" class="sr-only"></p>
       </div>
-      <p data-share-status role="status" aria-live="polite" class="sr-only"></p>
-      <p data-share-error role="alert" hidden class="m-0 bg-critical-soft px-6 py-3 text-callout text-critical"></p>
     </div>
   </dialog>
 </div>

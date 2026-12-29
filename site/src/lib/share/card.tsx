@@ -41,14 +41,14 @@ function layout(format: ShareFormat, card: ShareCard): Layout {
   if (format === "story")
     return {
       pad: 80,
-      cloth: { width: 1080, height: 900, strips: 7, sunY: 0.5, sunR: 0.27 },
+      cloth: { width: 1080, height: 880, strips: 7, sunY: 0.5, sunR: 0.27 },
       title: fit(t, [[26, 136], [44, 112], [64, 98], [90, 84], [999, 68]]),
       titleLines: 6,
       body: 42,
-      orgLines: 2,
-      offerLines: 3,
-      date: 56,
-      brand: 48,
+      orgLines: t > 90 ? 1 : 2,
+      offerLines: t > 90 ? 2 : 3,
+      date: 50,
+      brand: 44,
     }
   return {
     pad: 64,
@@ -81,16 +81,19 @@ function Words({ card, l, scheme }: { card: ShareCard; l: Layout; scheme: Scheme
 
 function Foot({ card, l, scheme }: { card: ShareCard; l: Layout; scheme: Scheme }) {
   return (
-    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", color: scheme.ink }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: l.date * 0.28 }}>
+    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: l.date, color: scheme.ink }}>
+      <div style={{ display: "flex", flexDirection: "column", flexShrink: 1, minWidth: 0, gap: l.date * 0.28 }}>
         {card.deadline ? (
           <div style={{ display: "flex", fontFamily: DISPLAY, fontWeight: 800, fontSize: l.date, lineHeight: 1, whiteSpace: "nowrap", letterSpacing: -l.date * 0.02 }}>{card.deadline}</div>
         ) : null}
-        {card.label ? <div style={{ display: "flex", fontFamily: TEXT, fontWeight: 600, fontSize: l.body, lineHeight: 1 }}>{card.label}</div> : null}
+        {card.label ? <div style={{ display: "flex", fontFamily: TEXT, fontWeight: 600, fontSize: l.body, lineHeight: 1.15 }}>{card.label}</div> : null}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: l.brand * 0.3, fontFamily: DISPLAY, fontWeight: 800, fontSize: l.brand, lineHeight: 1 }}>
-        <img src={logoDataUri(l.brand * 1.3, scheme.dark)} width={l.brand * 1.3} height={l.brand * 1.3} />
-        {card.host}
+      <div style={{ display: "flex", flexDirection: "column", flexShrink: 0, alignItems: "flex-end", gap: l.brand * 0.2 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: l.brand * 0.2, fontFamily: DISPLAY, fontWeight: 800, fontSize: l.brand, lineHeight: 1, letterSpacing: -l.brand * 0.03 }}>
+          <img src={logoDataUri(l.brand * 1.3, scheme.dark)} width={l.brand * 1.3} height={l.brand * 1.3} />
+          blesser
+        </div>
+        <div style={{ display: "flex", fontFamily: TEXT, fontWeight: 600, fontSize: l.brand * 0.62, lineHeight: 1.15 }}>{card.host}</div>
       </div>
     </div>
   )

@@ -50,7 +50,7 @@ const siblings = landing ? ("category" in landing.filter ? CATEGORY_LANDINGS : K
         </form>
       </PageHeader>
 
-      <section aria-label="Open now" class="site-container pt-4">
+      <section aria-label="Open now" class="site-container pt-8">
         {result instanceof ApiError || !result ? (
           <ApiErrorSection />
         ) : result.items.length === 0 ? (

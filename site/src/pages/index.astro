@@ -16,6 +16,10 @@ import trackLight from "../assets/app/track-light.webp"
 import trackDark from "../assets/app/track-dark.webp"
 import trackPhoneLight from "../assets/app/track-phone-light.webp"
 import trackPhoneDark from "../assets/app/track-phone-dark.webp"
+import assistantLight from "../assets/app/assistant-light.webp"
+import assistantDark from "../assets/app/assistant-dark.webp"
+import assistantPhoneLight from "../assets/app/assistant-phone-light.webp"
+import assistantPhoneDark from "../assets/app/assistant-phone-dark.webp"
 import kitLight from "../assets/app/kit-light.webp"
 import kitDark from "../assets/app/kit-dark.webp"
 import Base from "../layouts/Base.astro"
@@ -31,12 +35,7 @@ import { STATIC_BUILD, registerUrl, siteUrl, withBase } from "../lib/config"
 import { isClosed } from "../lib/format"
 import { organizationLd } from "../lib/seo"
 
-const SHOWN = 4
-const AUDIENCES = [
-  { slug: "startups", label: "Startups" },
-  { slug: "researchers", label: "Researchers" },
-  { slug: "students", label: "Students" },
-]
+const SHOWN = 3
 
 const [siteData, collections, recent] = await Promise.all([
   settle(api.site()),
@@ -50,7 +49,7 @@ const content = failed ? null : siteData.content
 const heroTitle = content?.hero_title || "Find it before it closes."
 const heroSubtitle =
   content?.hero_subtitle ||
-  "Ever found the right grant the week after it closed? Blesser helps startups, researchers and students in Ghana find funding in time, and see each application through."
+  "Ever found the right grant the week after it closed? Discover grants, scholarships and fellowships open to people in Ghana, while there's still time to apply."
 
 const today = new Date().toISOString().slice(0, 10)
 const isActive = (a: Announcement | null | undefined): a is Announcement =>
@@ -58,7 +57,9 @@ const isActive = (a: Announcement | null | undefined): a is Announcement =>
 const announcement = isActive(content?.announcement) ? content.announcement : null
 
 const candidates = failed ? [] : [...siteData.closing_soon, ...siteData.featured, ...(recent instanceof ApiError ? [] : recent.items)]
-const open = [...new Map(candidates.filter((o) => !isClosed(o)).map((o) => [o.id, o])).values()].slice(0, SHOWN)
+const available = [...new Map(candidates.filter((o) => !isClosed(o)).map((o) => [o.id, o])).values()]
+const firstOfKind = new Set(available.filter((o, i) => available.findIndex((x) => x.kind === o.kind) === i))
+const open = [...firstOfKind, ...available.filter((o) => !firstOfKind.has(o))].slice(0, SHOWN)
 const publicCollections = collections instanceof ApiError ? [] : collections.filter((c) => c.items.some((o) => !isClosed(o)))
 ---
 
@@ -84,7 +85,7 @@ const publicCollections = collections instanceof ApiError ? [] : collections.fil
         <h1 id="hero-title" class="m-0 type-hero break-words text-ink max-sm:text-[42px] max-sm:leading-[46px] xl:text-[68px] xl:leading-[70px]">{heroTitle}</h1>
         <p class="m-0 mt-5 max-w-[46ch] text-lg leading-7 text-ink-secondary">{heroSubtitle}</p>
         <div class="mt-8 flex flex-wrap gap-3">
-          <a href={registerUrl()} class={buttonVariants({ variant: "primary", size: "lg" })}>Create account</a>
+          <a href={registerUrl()} class={buttonVariants({ variant: "primary", size: "lg" })}>Get started</a>
           <a href={withBase("/opportunities")} class={buttonVariants({ variant: "secondary", size: "lg" })}>Browse opportunities</a>
         </div>
       </div>
@@ -94,9 +95,9 @@ const publicCollections = collections instanceof ApiError ? [] : collections.fil
 
   <section aria-labelledby="find" class="site-container pt-16 md:pt-24">
     <div class="grid gap-x-12 gap-y-4 lg:grid-cols-2 lg:items-baseline">
-      <h2 id="find" class="m-0 type-title-1 text-ink">See what fits you.</h2>
+      <h2 id="find" class="m-0 type-title-1 text-ink">Find what fits you.</h2>
       <p class="m-0 max-w-[52ch] text-lg leading-7 text-ink-secondary">
-        Tell Blesser what you're looking for, and hear about it when a new grant, scholarship or fellowship fits.
+        You shouldn't have to dig through newsletters and group chats for funding. Pick your field and what you need, and get an alert when a grant, scholarship or fellowship matches.
       </p>
     </div>
     <AppStage
@@ -110,9 +111,9 @@ const publicCollections = collections instanceof ApiError ? [] : collections.fil
 
   <section aria-labelledby="scan" class="site-container grid items-center gap-8 pt-20 md:pt-32 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
     <div>
-      <h2 id="scan" class="m-0 type-title-1 text-ink">Send Blesser looking.</h2>
+      <h2 id="scan" class="m-0 type-title-1 text-ink">Scan the web for more.</h2>
       <p class="m-0 mt-4 max-w-[46ch] text-lg leading-7 text-ink-secondary">
-        Need something more specific, like funding for climate research? Ask for it in your own words, and Blesser searches the web for you.
+        Looking for climate research funding, or a master's abroad with a stipend? Describe it in your own words, start a scan, and get a list of opportunities to choose from. Repeat it every week to catch the new ones.
       </p>
     </div>
     <AppStage
@@ -124,9 +125,9 @@ const publicCollections = collections instanceof ApiError ? [] : collections.fil
 
   <section aria-labelledby="track" class="site-container pt-20 md:pt-32">
     <div class="grid gap-x-12 gap-y-4 lg:grid-cols-2 lg:items-baseline">
-      <h2 id="track" class="m-0 type-title-1 text-ink">See it through.</h2>
+      <h2 id="track" class="m-0 type-title-1 text-ink">Go from saved to accepted.</h2>
       <p class="m-0 max-w-[52ch] text-lg leading-7 text-ink-secondary">
-        Found a few worth applying for? Follow each one from saved to accepted, tick off what it needs, and get a reminder before it closes.
+        Applying to several at once? Keep them all on one board, know exactly what each one still needs from you, and see every deadline in your own calendar.
       </p>
     </div>
     <AppStage
@@ -137,11 +138,25 @@ const publicCollections = collections instanceof ApiError ? [] : collections.fil
     />
   </section>
 
-  <section aria-labelledby="kit" class="site-container grid items-center gap-8 pt-20 md:pt-32 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
+  <section aria-labelledby="assistant" class="site-container grid items-center gap-8 pt-20 md:pt-32 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
     <div class="lg:order-2">
-      <h2 id="kit" class="m-0 type-title-1 text-ink">Write it once.</h2>
+      <h2 id="assistant" class="m-0 type-title-1 text-ink">Ask before you apply.</h2>
       <p class="m-0 mt-4 max-w-[46ch] text-lg leading-7 text-ink-secondary">
-        How many forms have asked you the same question? Keep your best answers, your CV and your details together, ready for the next one.
+        Not sure if you qualify, or what to work on next? Ask the assistant for an answer that takes your profile and applications into account. You can hand over the chores as well, and nothing changes until you approve.
+      </p>
+    </div>
+    <AppStage
+      ground="forest"
+      window={{ light: assistantLight, dark: assistantDark, alt: "The assistant explains whether a fellowship is a good fit, then offers a to-do to approve." }}
+      phone={{ light: assistantPhoneLight, dark: assistantPhoneDark, alt: "The assistant on a phone, with a to-do waiting to be approved." }}
+    />
+  </section>
+
+  <section aria-labelledby="kit" class="site-container grid items-center gap-8 pt-20 md:pt-32 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+    <div>
+      <h2 id="kit" class="m-0 type-title-1 text-ink">Stop starting from scratch.</h2>
+      <p class="m-0 mt-4 max-w-[46ch] text-lg leading-7 text-ink-secondary">
+        How many forms have asked you the same question? Upload your CV to fill in your profile, save your best answers once, and have them ready for every application after that.
       </p>
     </div>
     <AppStage
@@ -153,19 +168,15 @@ const publicCollections = collections instanceof ApiError ? [] : collections.fil
 
   {failed && <ApiErrorSection />}
 
-  <section aria-labelledby="open" class="site-container grid gap-x-12 gap-y-6 pt-20 md:pt-32 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-    <div>
-      <h2 id="open" class="m-0 type-title-1 text-ink">Look around first.</h2>
-      <nav aria-label="Who it's for" class="mt-5 flex flex-wrap gap-2">
-        {AUDIENCES.map((a) => <a href={withBase(`/${a.slug}`)} class={buttonVariants({ variant: "secondary" })}>{a.label}</a>)}
-      </nav>
-    </div>
-    <div class="min-w-0">
-      <form method="get" action={withBase("/opportunities")} role="search">
+  <section aria-labelledby="open" class="site-container pt-20 md:pt-32">
+    <div class="grid items-end gap-x-12 gap-y-5 lg:grid-cols-2">
+      <h2 id="open" class="m-0 type-title-1 text-ink">See what's open now.</h2>
+      <form method="get" action={withBase("/opportunities")} role="search" class="[&>div]:max-w-none">
         <SearchField />
       </form>
-      {open.length > 0 && <div class="mt-4"><OpportunityList items={open} /></div>}
     </div>
+    {open.length > 0 && <div class="mt-8 md:mt-10"><OpportunityList items={open} /></div>}
+    <a href={withBase("/opportunities")} class={buttonVariants({ variant: "secondary", size: "lg", className: "mt-8 md:mt-10" })}>See all opportunities</a>
   </section>
 
   {
@@ -194,9 +205,9 @@ const publicCollections = collections instanceof ApiError ? [] : collections.fil
       <div>
         <h2 id="join" class="m-0 type-title-1 text-ink">Ready to find yours?</h2>
         <p class="m-0 mt-4 max-w-[46ch] text-lg leading-7 text-ink-secondary">
-          Your account is free, and it shows you opportunities that aren't on this site.
+          Create a free account to see more opportunities than you'll find here, and start your first application today.
         </p>
-        <a href={registerUrl()} class={buttonVariants({ variant: "primary", size: "lg", className: "mt-8" })}>Create account</a>
+        <a href={registerUrl()} class={buttonVariants({ variant: "primary", size: "lg", className: "mt-8" })}>Get started</a>
       </div>
     </div>
   </section>

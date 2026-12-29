@@ -1,5 +1,5 @@
 ---
-import { SiteRow } from "./SiteRow"
+import { SiteCard } from "./SiteCard"
 import type { PublicOpportunity } from "../lib/api"
 import { PAGE_SIZE } from "../lib/listing"
 
@@ -9,14 +9,18 @@ interface Props {
   listing?: boolean
   /** Off where the page is already filtered to one kind. */
   showKind?: boolean
+  /** Give the first one the full width. */
+  lead?: boolean
 }
-const { items, listing = false, showKind = true } = Astro.props
+const { items, listing = false, showKind = true, lead = false } = Astro.props
 ---
 
-<ul class="@container m-0 list-none divide-y divide-separator p-0">
+<div class="@container">
+<ul class="m-0 grid list-none gap-x-6 gap-y-8 p-0 @2xl:grid-cols-2 @2xl:gap-y-12 @5xl:grid-cols-3">
   {
     items.map((opp, i) => (
       <li
+        class:list={[lead && i === 0 && "col-span-full"]}
         {...(listing && {
           hidden: i >= PAGE_SIZE,
           "data-opp": "",
@@ -27,8 +31,9 @@ const { items, listing = false, showKind = true } = Astro.props
           "data-text": [opp.title, opp.organization, opp.summary, opp.benefits, ...opp.tags].join(" ").toLowerCase(),
         })}
       >
-        <SiteRow opp={opp} showKind={showKind} />
+        <SiteCard opp={opp} showKind={showKind} lead={lead && i === 0} />
       </li>
     ))
   }
 </ul>
+</div>
