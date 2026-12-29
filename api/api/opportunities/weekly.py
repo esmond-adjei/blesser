@@ -19,6 +19,7 @@ from api.opportunities.models import Opportunity
 
 PICKS = 5
 NAME_LIMIT = 48
+TITLE_LIMIT = 28
 SHAPES = ("square", "story")
 #: Keep in step with DESIGN_VERSION in site/src/lib/share/render.ts.
 IMAGE_DESIGN = share.IMAGE_DESIGN
@@ -58,6 +59,7 @@ class WeeklyPick(BaseModel):
 
 
 class WeeklyRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=TITLE_LIMIT)
     items: list[WeeklyPick] = Field(min_length=1, max_length=PICKS)
 
 
@@ -74,6 +76,7 @@ class WeeklyItem(BaseModel):
 
 
 class WeeklyCard(BaseModel):
+    title: str
     items: list[WeeklyItem]
 
 
@@ -125,9 +128,9 @@ def _key() -> bytes:
     return hashlib.sha256(b"weekly:" + share._key()).digest()
 
 
-def make_token(items: list[WeeklyItem]) -> str:
+def make_token(card: WeeklyCard) -> str:
     raw = json.dumps(
-        [[i.name, i.who, i.date.isoformat()] for i in items],
+        [card.title, [[i.name, i.who, i.date.isoformat()] for i in card.items]],
         ensure_ascii=False,
         separators=(",", ":"),
     )
@@ -147,11 +150,12 @@ def read_token(token: str) -> WeeklyCard | None:
     expected = hmac.new(_key(), body, hashlib.sha256).digest()[:_MAC_BYTES]
     if not hmac.compare_digest(mac, expected):
         return None
+    title, items = json.loads(zlib.decompress(body))
     return WeeklyCard(
+        title=title,
         items=[
-            WeeklyItem(name=n, who=w, date=date.fromisoformat(d))
-            for n, w, d in json.loads(zlib.decompress(body))
-        ]
+            WeeklyItem(name=n, who=w, date=date.fromisoformat(d)) for n, w, d in items
+        ],
     )
 
 
@@ -174,6 +178,9 @@ def message(items: list[WeeklyItem], site: str) -> str:
 
 
 async def post(session: AsyncSession, req: WeeklyRequest) -> WeeklyPost:
+    title = share._squash(req.title)
+    if not title:
+        raise BadRequestError("Give the picture a headline.")
     today = utcnow_naive().date()
     names = {p.id: share._squash(p.name) for p in req.items}
     if not all(names.values()) or len(names) != len(req.items):
@@ -188,7 +195,7 @@ async def post(session: AsyncSession, req: WeeklyRequest) -> WeeklyPost:
         for r in rows
     ]
     site = share._site()
-    base = f"{site}/share/weekly/{make_token(items)}"
+    base = f"{site}/share/weekly/{make_token(WeeklyCard(title=title, items=items))}"
     return WeeklyPost(
         **{s: f"{base}/{s}.png?v={IMAGE_DESIGN}" for s in SHAPES},
         message=message(items, site),

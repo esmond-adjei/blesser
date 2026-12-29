@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Button, Input, Textarea } from "@blesser/ui";
+import { Button, Field, Input, Textarea } from "@blesser/ui";
 import { Checkbox } from "@blesser/ui/controls";
 import { Copy, Download } from "lucide-react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import {
 
 const PICKS = 5;
 const NAME_LIMIT = 48;
+const TITLE_LIMIT = 28;
 const day = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -46,23 +47,28 @@ function Composer({ choices }: { choices: api.WeeklyChoice[] }) {
     choices.slice(0, PICKS).map((c) => c.id),
   );
   const [names, setNames] = useState<Record<string, string>>({});
+  const [title, setTitle] = useState("Still time to apply");
   const [shape, setShape] = useState<"square" | "story">("square");
   const nameOf = (c: api.WeeklyChoice) => names[c.id] ?? c.name;
   const items = choices
     .filter((c) => picked.includes(c.id))
     .map((c) => ({ id: c.id, name: nameOf(c).trim() }));
-  const ready = items.length > 0 && items.every((i) => i.name);
-  const settled = useSettled(JSON.stringify(items));
+  const ready =
+    !!title.trim() && items.length > 0 && items.every((i) => i.name);
+  const body = JSON.stringify({ title: title.trim(), items });
+  const settled = useSettled(body);
   const post = useQuery({
     queryKey: ["weekly-post", settled],
-    queryFn: () => api.weeklyPost(JSON.parse(settled) as typeof items),
-    enabled: ready && settled !== "[]" && !settled.includes('"name":""'),
+    queryFn: () => api.weeklyPost(
+        JSON.parse(settled) as Parameters<typeof api.weeklyPost>[0],
+      ),
+    enabled: ready && settled === body,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
   });
   const image = post.data?.[shape];
   const current =
-    ready && settled === JSON.stringify(items) && !post.isPlaceholderData;
+    ready && settled === body && !post.isPlaceholderData;
 
   const download = async () => {
     if (!image) return;
@@ -164,6 +170,13 @@ function Composer({ choices }: { choices: api.WeeklyChoice[] }) {
             </span>
           )}
         </div>
+        <Field label="Headline">
+          <Input
+            maxLength={TITLE_LIMIT}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </Field>
         <MutationError error={ready ? post.error : null} />
         <Button
           icon={<Download />}

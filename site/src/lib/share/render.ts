@@ -47,9 +47,9 @@ async function respond(request: Request, key: string, filename: string, png: () 
 export const pngResponse = (request: Request, card: ShareCard, format: ShareFormat, filename: string) =>
   respond(request, etagFor(card, format), filename, () => renderPng(card, format))
 
-export function weeklyResponse(request: Request, items: WeeklyItem[], seed: string, shape: WeeklyShape): Promise<Response> {
-  const key = etag(["weekly", shape, seed, items])
+export function weeklyResponse(request: Request, title: string, items: WeeklyItem[], seed: string, shape: WeeklyShape): Promise<Response> {
+  const key = etag(["weekly", shape, seed, title, items])
   return respond(request, key, `blesser-week-${seed}-${shape}.png`, () =>
-    draw(key, WeeklyImage({ title: `${items.length} closing soon`, items, seed, shape }), weeklySize(shape)),
+    draw(key, WeeklyImage({ title, items, seed, shape }), weeklySize(shape)),
   )
 }

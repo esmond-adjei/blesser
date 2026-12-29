@@ -576,8 +576,10 @@ export const deleteCollection = (id: string) =>
   request(`/collections/${idPath(id)}`, () => undefined, "DELETE");
 export const weeklyChoices = () =>
   request("/weekly-post", s.array(weeklyChoiceSchema));
-export const weeklyPost = (items: { id: string; name: string }[]) =>
-  request("/weekly-post", weeklyPostSchema, "POST", { items });
+export const weeklyPost = (body: {
+  title: string;
+  items: { id: string; name: string }[];
+}) => request("/weekly-post", weeklyPostSchema, "POST", body);
 export const site = () => request("/site", siteSchema);
 export const updateSite = (body: SiteContent) =>
   request("/site", siteSchema, "PUT", body);

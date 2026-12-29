@@ -10,12 +10,12 @@ export const GET: APIRoute = async ({ params, request }) => {
   const { token = "", shape } = params
   if (!isWeeklyShape(shape)) return new Response("Not found", { status: 404 })
   try {
-    const { items } = await api.weekly(token)
+    const { title, items } = await api.weekly(token)
     const rows = items.map(({ name, who, date }) => {
       const day = new Date(date)
       return { name, who, day: String(day.getUTCDate()), month: day.toLocaleString("en-GB", { month: "short", timeZone: "UTC" }) }
     })
-    return await weeklyResponse(request, rows, items[0]!.date, shape)
+    return await weeklyResponse(request, title, rows, items[0]!.date, shape)
   } catch (err) {
     return imageError(err)
   }

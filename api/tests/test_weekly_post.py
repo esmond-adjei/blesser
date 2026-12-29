@@ -70,14 +70,16 @@ def test_choices_are_public_open_and_soonest_first():
 
 def test_post_signs_the_picture_and_writes_the_message():
     req = weekly.WeeklyRequest(
+        title=" Still  time ",
         items=[
             {"id": "late", "name": "Late one"},
             {"id": "soon", "name": " Soon  one "},
-        ]
+        ],
     )
     post = _run(lambda s: weekly.post(s, req))
     token = post.square.split("/share/weekly/")[1].split("/")[0]
     card = weekly.read_token(token)
+    assert card.title == "Still time"
     assert [i.name for i in card.items] == ["Soon one", "Late one"]
     flipped = "A" if token[10] != "A" else "B"
     assert weekly.read_token(token[:10] + flipped + token[11:]) is None
@@ -87,7 +89,7 @@ def test_post_signs_the_picture_and_writes_the_message():
 
 @pytest.mark.parametrize("key", ["members", "review", "rolling", "missing"])
 def test_post_refuses_what_readers_cannot_open(key):
-    req = weekly.WeeklyRequest(items=[{"id": key, "name": "x"}])
+    req = weekly.WeeklyRequest(title="Still time", items=[{"id": key, "name": "x"}])
     with pytest.raises(BadRequestError):
         _run(lambda s: weekly.post(s, req))
 
@@ -119,7 +121,8 @@ def test_five_long_names_fit_in_a_token():
         )
         for i in range(5)
     ]
-    assert weekly.read_token(weekly.make_token(items)).items == items
+    card = weekly.WeeklyCard(title="ɛŋ" * 14, items=items)
+    assert weekly.read_token(weekly.make_token(card)) == card
 
 
 def test_image_design_matches_the_site():
