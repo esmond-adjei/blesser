@@ -14,7 +14,8 @@
     "./motion.css": "./src/motion.css",
     "./tokens.json": "./tokens.json",
     "./logos/*": "./assets/logos/*",
-    "./illustrations/*": "./assets/illustrations/*"
+    "./illustrations/*": "./assets/illustrations/*",
+    "./markdown": "./src/markdown/index.ts"
   },
   "sideEffects": [
     "*.css"
@@ -30,6 +31,8 @@
     "clsx": "^2.1.1",
     "lucide-react": "^1.47.0",
     "radix-ui": "^1.8.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "tailwind-merge": "^3.7.0"
   },
   "peerDependencies": {

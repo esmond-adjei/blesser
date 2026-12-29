@@ -8,24 +8,15 @@ import {
   Routes,
   useLocation,
 } from "react-router-dom";
+import { LogOut, Menu, X } from "lucide-react";
 import {
-  ClipboardCheck,
-  Rows3,
-  CopyCheck,
-  Layers,
-  Megaphone,
-  Radar,
-  Rss,
-  Flag,
-  Users,
-  History,
-  Settings,
-  LogOut,
-  Menu,
-  X,
-  type LucideIcon,
-} from "lucide-react";
-import { Button, EmptyState, Logo, Wordmark } from "@blesser/ui";
+  Button,
+  EmptyState,
+  Logo,
+  NavIcon,
+  Wordmark,
+  type NavIconName,
+} from "@blesser/ui";
 import { toast } from "sonner";
 import { Protected, useAuth } from "./lib/auth";
 import * as api from "./lib/api";
@@ -44,26 +35,26 @@ import SettingsPage from "./pages/Settings";
 
 const navigation: {
   admin?: boolean;
-  items: { path: string; label: string; icon: LucideIcon }[];
+  items: { path: string; label: string; icon: NavIconName }[];
 }[] = [
   {
     items: [
-      { path: "/review", label: "Review queue", icon: ClipboardCheck },
-      { path: "/opportunities", label: "Opportunities", icon: Rows3 },
-      { path: "/duplicates", label: "Duplicates", icon: CopyCheck },
-      { path: "/curation", label: "Curation", icon: Layers },
-      { path: "/weekly", label: "Weekly post", icon: Megaphone },
-      { path: "/scans", label: "Scans", icon: Radar },
-      { path: "/sources", label: "Sources", icon: Rss },
-      { path: "/reports", label: "Reports", icon: Flag },
+      { path: "/review", label: "Review queue", icon: "review" },
+      { path: "/opportunities", label: "Opportunities", icon: "opportunities" },
+      { path: "/duplicates", label: "Duplicates", icon: "duplicates" },
+      { path: "/curation", label: "Curation", icon: "curation" },
+      { path: "/weekly", label: "Weekly post", icon: "weekly" },
+      { path: "/scans", label: "Scans", icon: "scans" },
+      { path: "/sources", label: "Sources", icon: "sources" },
+      { path: "/reports", label: "Reports", icon: "reports" },
     ],
   },
   {
     admin: true,
     items: [
-      { path: "/people", label: "People", icon: Users },
-      { path: "/audit", label: "Audit log", icon: History },
-      { path: "/settings", label: "Settings", icon: Settings },
+      { path: "/people", label: "People", icon: "people" },
+      { path: "/audit", label: "Audit log", icon: "audit" },
+      { path: "/settings", label: "Settings", icon: "settings" },
     ],
   },
 ];
@@ -136,7 +127,7 @@ function Shell() {
             .filter((group) => !group.admin || user?.role === "admin")
             .map((group) => (
               <div key={group.items[0]?.path} className="nav-group">
-                {group.items.map(({ path, label, icon: Icon }) => (
+                {group.items.map(({ path, label, icon }) => (
                   <NavLink
                     key={path}
                     to={path}
@@ -144,8 +135,12 @@ function Shell() {
                       `nav-link ${isActive ? "active" : ""}`
                     }
                   >
-                    <Icon size={19} strokeWidth={2} />
-                    {label}
+                    {({ isActive }) => (
+                      <>
+                        <NavIcon name={icon} active={isActive} />
+                        {label}
+                      </>
+                    )}
                   </NavLink>
                 ))}
               </div>

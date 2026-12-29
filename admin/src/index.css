@@ -136,6 +136,11 @@
     font-weight: 500;
     transition: background-color var(--dur-fast) var(--ease-out);
   }
+  .nav-link svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+  }
   .nav-link:hover {
     background: color-mix(in srgb, var(--ink) 6%, transparent);
     color: var(--link);

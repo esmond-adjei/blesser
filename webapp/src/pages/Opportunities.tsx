@@ -50,7 +50,7 @@ import {
   Input,
   Textarea,
   buttonVariants,
-  cn,
+  cn, NavIcon
 } from "@blesser/ui"
 import {
   Dialog,
@@ -64,7 +64,6 @@ import { Centred } from "../components/feedback/Centred"
 import { ErrorState } from "../components/feedback/EmptyState"
 import { Skeleton, SkeletonStack } from "../components/ui/feedback"
 import { Segmented } from "../components/layout/PageHeader"
-import { NavIcon } from "../components/layout/navIcons"
 import { useShellHeader } from "../components/layout/shellHeader"
 import { ShareDialog } from "../components/share/ShareDialog"
 import {

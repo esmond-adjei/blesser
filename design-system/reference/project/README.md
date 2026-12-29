@@ -72,6 +72,7 @@ The logo has three animations. Only its own parts move (the three steps, the sun
 
 - Focus ring: 2px solid `focus` with a 2px offset on every interactive element. It is 5:1 or better on every surface in both themes.
 - `control-border` meets 3:1 on canvas, surface and surface-sunk, for checkboxes and secondary buttons.
+- Longer text people keep, such as notes, uses `MarkdownField` (`@blesser/ui/markdown`): shown formatted, edited in place on a click. Text that is copied into other people's forms stays plain.
 - Text fields are soft on purpose: `input-border` at rest, `input-border-hover` on hover, and on focus the border turns `focus` with a 3px `focus-soft` halo instead of the offset ring.
 - Hover, pressed and highlighted rows and menu items use `highlight`, which is lighter than every surface in dark mode so it always shows.
 - Touch targets are at least 40px (`control-md`); use `control-lg` for primary actions on phones.
@@ -80,7 +81,7 @@ The logo has three animations. Only its own parts move (the three steps, the sun
 
 - Lucide icons (the `lucide-react` package), 24-unit grid, 1.75px stroke, drawn at 18px in buttons, 14px in chips and 20px in navigation. Icons inherit `currentColor`.
 - Icons accompany a word; icon-only buttons need an `aria-label` and a tooltip.
-- The Sunrise mark (see Logos), a half sun rising behind three steps, is the only custom glyph outside the member app's menu. The member app's menu has its own six icons (`webapp/src/components/layout/navIcons.tsx`), outlined at rest and filled when selected. The mark's geometry is the brand's one motif: the empty-state sunrise is its sun alone on the horizon, and the cover is built from it. The one other drawing is the woven cloth (see Restraint). Do not draw other illustrations, and do not use people illustrations in empty states.
+- The Sunrise mark (see Logos), a half sun rising behind three steps, is the only custom glyph outside the menus. The member app and the admin share one set of menu icons (`NavIcon`), outlined at rest and filled when selected. The mark's geometry is the brand's one motif: the empty-state sunrise is its sun alone on the horizon, and the cover is built from it. The one other drawing is the woven cloth (see Restraint). Do not draw other illustrations, and do not use people illustrations in empty states.
 
 ## The three surfaces
 

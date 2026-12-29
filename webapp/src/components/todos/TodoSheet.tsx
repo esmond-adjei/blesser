@@ -2,6 +2,7 @@ import * as React from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { Check, RotateCcw, Trash2 } from "lucide-react"
 import { Button, Field, Textarea, cn } from "@blesser/ui"
+import { MarkdownField } from "@blesser/ui/markdown"
 import { useIsMobile, DateField, Select } from "@blesser/ui/controls"
 import { AutosaveContext, type Track } from "../../lib/autosave"
 import { useTodoMutations, useTodos } from "../../lib/opportunities"
@@ -146,7 +147,7 @@ function Editor({ todo, onClose, onOpenApplication }: { todo: Todo; onClose: () 
           </Field>
         </div>
         <Field label="Notes">
-          <Textarea rows={5} maxLength={4000} value={draft.notes} onChange={(e) => update({ notes: e.target.value })} onBlur={() => void flush()} />
+          <MarkdownField rows={5} maxLength={4000} value={draft.notes} onChange={(e) => update({ notes: e.target.value })} onBlur={() => void flush()} />
         </Field>
       </div>
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-separator p-4 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5">

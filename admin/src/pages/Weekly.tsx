@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Button, Field, Input, Textarea } from "@blesser/ui";
+import { Button, Field, Input } from "@blesser/ui";
 import { Checkbox } from "@blesser/ui/controls";
+import { MarkdownField } from "@blesser/ui/markdown";
 import { Copy, Download } from "lucide-react";
 import { toast } from "sonner";
 import * as api from "../lib/api";
@@ -15,6 +16,9 @@ import {
 const PICKS = 5;
 const NAME_LIMIT = 48;
 const TITLE_LIMIT = 28;
+/** WhatsApp marks bold with one asterisk, Markdown with two. */
+const boldForReading = (text: string) =>
+  text.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "**$1**");
 const day = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -48,6 +52,7 @@ function Composer({ choices }: { choices: api.WeeklyChoice[] }) {
   );
   const [names, setNames] = useState<Record<string, string>>({});
   const [title, setTitle] = useState("Still time to apply");
+  const [edited, setEdited] = useState<{ from: string; text: string }>();
   const [shape, setShape] = useState<"square" | "story">("square");
   const nameOf = (c: api.WeeklyChoice) => names[c.id] ?? c.name;
   const items = choices
@@ -67,6 +72,8 @@ function Composer({ choices }: { choices: api.WeeklyChoice[] }) {
     refetchOnWindowFocus: false,
   });
   const image = post.data?.[shape];
+  const written = post.data?.message ?? "";
+  const message = edited?.from === written ? edited.text : written;
   const current =
     ready && settled === body && !post.isPlaceholderData;
 
@@ -86,7 +93,7 @@ function Composer({ choices }: { choices: api.WeeklyChoice[] }) {
   };
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(post.data?.message ?? "");
+      await navigator.clipboard.writeText(message);
       toast.success("Message copied");
     } catch {
       toast.error("Copy didn't work. Select the message and copy it.");
@@ -185,16 +192,18 @@ function Composer({ choices }: { choices: api.WeeklyChoice[] }) {
         >
           Download picture
         </Button>
-        <Textarea
+        <MarkdownField
           aria-label="Message"
-          readOnly
           rows={11}
-          value={post.data?.message ?? ""}
+          value={message}
+          toMarkdown={boldForReading}
+          disabled={!post.data}
+          onChange={(e) => setEdited({ from: written, text: e.target.value })}
         />
         <Button
           variant="primary"
           icon={<Copy />}
-          disabled={!current || !post.data}
+          disabled={!current || !message.trim()}
           onClick={() => void copy()}
         >
           Copy message

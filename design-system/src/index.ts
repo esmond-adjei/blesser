@@ -16,6 +16,7 @@ export {
   type ApplicationStatusProps,
 } from "./components/ApplicationStatus"
 export { EmptyState, Sunrise, type EmptyStateProps } from "./components/EmptyState"
+export { NavIcon, type NavIconName } from "./components/NavIcon"
 export { Wordmark } from "./components/Wordmark"
 export { LOGO, Logo, logoSvg, type LogoMotion, type LogoProps, type LogoVariant } from "./components/Logo"
 export {

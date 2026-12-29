@@ -4,6 +4,8 @@
 
 ### Blesser
 
+- Notes on applications and to-dos, and the weekly message, show their Markdown formatting; click the text to edit it in place.
+- The admin menu uses the same icon set as the member app.
 - Admin: a Weekly post page picks the five opportunities closing soonest, lets staff change them, their names and the headline, and gives a picture and message to share on WhatsApp.
 - A public opportunity catalogue for startups, researchers and students in Ghana: grants, accelerators, incubators, fellowships, scholarships, internships, competitions and calls for proposals. Browse without an account; filter by audience, kind, country, closing date and keyword.
 - Discovery agents add opportunities with `save_opportunity`. A save must cite a page fetched in the same task, the page must name the opportunity, and a stated deadline must appear on it. Duplicates merge into one listing.

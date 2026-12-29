@@ -1,7 +1,8 @@
 import * as React from "react"
 import { Plus, X } from "lucide-react"
 import { toast } from "sonner"
-import { Button, Field, Input, Textarea, cn } from "@blesser/ui"
+import { Button, Field, Input, cn } from "@blesser/ui"
+import { MarkdownField } from "@blesser/ui/markdown"
 import { useApplicationMutations } from "../../lib/applications"
 import { useTodoMutations, useTodos } from "../../lib/opportunities"
 import { toastError } from "../../lib/toast"
@@ -56,7 +57,7 @@ export function ApplicationDetail({ app, heading: Heading = "h3" }: { app: Appli
         </section>
       </div>
       <Field label="Notes" className="min-w-0">
-        <Textarea rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== app.notes && save({ notes })} />
+        <MarkdownField rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== app.notes && save({ notes })} />
       </Field>
     </div>
   )

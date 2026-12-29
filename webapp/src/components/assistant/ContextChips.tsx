@@ -1,6 +1,5 @@
 import { FolderOpen, ListChecks, Plus, TextQuote, X, type LucideIcon } from "lucide-react"
-import { cn } from "@blesser/ui"
-import { NavIcon } from "../layout/navIcons"
+import { cn, NavIcon } from "@blesser/ui"
 import { usePageContext } from "./pageContextState"
 
 const NAV_ICONS = { opportunity: "opportunities", application: "applications" } as const

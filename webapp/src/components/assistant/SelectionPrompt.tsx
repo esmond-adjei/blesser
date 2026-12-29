@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
-import { NavIcon } from "../layout/navIcons"
+import { NavIcon } from "@blesser/ui"
 import { useOpenAssistant } from "./dockContext"
 import { usePageContext } from "./pageContextState"
 
