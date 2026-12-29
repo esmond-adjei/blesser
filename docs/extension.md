@@ -32,6 +32,7 @@ Output goes to `extension/dist/`. The build reads:
 | `BLESSER_APP_URL` | `http://localhost:5173` | Default member app address; its origin is allowed to hand tokens to the extension. |
 | `BLESSER_APP_ORIGINS` | none | Extra app origins for `externally_connectable`, comma separated (e.g. staging). |
 | `BLESSER_OUT_DIR` | `dist` | Output folder. |
+| `BLESSER_EXTENSION_KEY` | none | Public key that fixes the ID of a build loaded by hand, so `CORS_ORIGINS` can name it. Leave it out of the store package. |
 | `BLESSER_E2E_HOSTS` | none | Test builds only: adds `host_permissions`, since automation can't press the toolbar button that grants `activeTab`. Never set it for a release. |
 
 A production build: `BLESSER_API_URL=https://api.example BLESSER_APP_URL=https://app.example npm -w extension run build`.

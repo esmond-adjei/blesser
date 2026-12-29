@@ -3,6 +3,7 @@ export interface BuildEnv {
   appUrl: string
   appOrigins: string[]
   testHosts: string[]
+  key: string
 }
 
 const list = (raw: string | undefined) => (raw ?? "").split(",").map((s) => s.trim()).filter(Boolean)
@@ -11,7 +12,7 @@ export function readBuildEnv(env: Record<string, string | undefined>): BuildEnv 
   const appUrl = (env.BLESSER_APP_URL || "http://localhost:5173").replace(/\/+$/, "")
   const apiUrl = (env.BLESSER_API_URL || "http://localhost:8000").replace(/\/+$/, "")
   const origins = new Set([new URL(appUrl).origin, ...list(env.BLESSER_APP_ORIGINS).map((o) => new URL(o).origin)])
-  return { apiUrl, appUrl, appOrigins: [...origins], testHosts: list(env.BLESSER_E2E_HOSTS) }
+  return { apiUrl, appUrl, appOrigins: [...origins], testHosts: list(env.BLESSER_E2E_HOSTS), key: env.BLESSER_EXTENSION_KEY ?? "" }
 }
 
 export function buildManifest(env: BuildEnv, version: string) {
@@ -35,6 +36,8 @@ export function buildManifest(env: BuildEnv, version: string) {
     commands: { "fill-page": { suggested_key: { default: "Alt+Shift+F" }, description: "Fill this page with Blesser" } },
     // Test builds only: stands in for the toolbar click that grants activeTab, which automation can't press.
     ...(env.testHosts.length ? { host_permissions: env.testHosts } : {}),
+    // Fixes the ID of a build loaded by hand. The store refuses a package that has one.
+    ...(env.key ? { key: env.key } : {}),
     externally_connectable: { matches: env.appOrigins.map((o) => `${o}/*`) },
   }
 }
