@@ -30,6 +30,7 @@ from api.autofill.models import DailyUsage
 from api.autofill.normalization import intent_label, normalize, normalize_question
 from api.autofill.schemas import Fill, FillResponse, Unfilled, Usage
 from api.core.config import settings
+from api.core.text import plain
 from api.opportunities.models import Opportunity
 
 log = logging.getLogger(__name__)
@@ -43,6 +44,38 @@ Return ONLY a JSON object mapping the supplied field keys to a string or null. N
 For fields with task choose_one_option_or_null, use ONLY that field's facts to choose exactly one supplied option value or null.
 Never invent an option or derive demographics, consent, eligibility or private identifiers to choose an option.
 These are drafts for the member to review. Do not claim a submission or take any action."""
+
+
+LONG_TEXT = {
+    "short_bio",
+    "long_bio",
+    "summary",
+    "bio",
+    "problem",
+    "solution",
+    "target_customers",
+    "market_size",
+    "business_model",
+    "competition",
+    "traction",
+    "impact",
+    "why_now",
+    "use_of_funds",
+}
+
+
+def plain_facts(value):
+    """Kit data with formatting marks removed, since form fields show them as typed."""
+    if isinstance(value, list):
+        return [plain_facts(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            key: plain(item)
+            if key in LONG_TEXT and isinstance(item, str)
+            else plain_facts(item)
+            for key, item in value.items()
+        }
+    return value
 
 
 def today():
@@ -301,6 +334,7 @@ async def answer_matches(session, user_id, fields, project_id, sensitive):
     by_key = {field.key: field for field in fields}
     matches = {}
     for key, answer, score, _ in rows:
+        answer = plain(answer)
         if (
             key not in matches
             and within_limits(answer, by_key[key])
@@ -414,7 +448,7 @@ async def draft(fields, profile, project, sensitive):
             if value not in {option.value for option in field.options}:
                 continue
         else:
-            value = value.strip()
+            value = plain(value).strip()
         if not within_limits(value, field) or contains_sensitive(value, sensitive):
             continue
         fills.append(
@@ -474,6 +508,7 @@ async def fill(session, user_id, req):
         project = (
             await kit_service.owned(session, kit.Project, user_id, req.use.project_id)
         ).data
+    profile, project = plain_facts(profile), plain_facts(project)
     docs = await kit_service.documents(session, user_id)
     docs = [
         doc

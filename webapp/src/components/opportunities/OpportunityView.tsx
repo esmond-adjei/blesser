@@ -1,6 +1,7 @@
 import * as React from "react"
 import { ArrowUpRight, CalendarPlus, EyeOff, ListPlus, MapPin, Share2, Shapes } from "lucide-react"
 import { Button, ClothBand, DaysSun, OpportunityCloth, buttonVariants, cn, formatDay } from "@blesser/ui"
+import { Markdown } from "@blesser/ui/markdown"
 import { formatAgo } from "../../lib/format"
 import { CATEGORY_LABELS, KIND_LABELS, countdownFor } from "../../lib/opportunities"
 import type { Opportunity } from "../../lib/types"
@@ -26,7 +27,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 const FACT = "flex gap-2"
 const FACT_ICON = "mt-0.5 size-4 shrink-0 text-ink-secondary"
-const PROSE = "whitespace-pre-line text-body text-ink-secondary wrap-anywhere"
 
 /** One opportunity, the same in the reading pane, the sheet and on its own page. */
 export function OpportunityView({ opp, applicationId, onTodo, onShare, title, inset, cloth }: Pick<OpportunityHandlers, "onTodo" | "onShare"> & {
@@ -92,8 +92,8 @@ export function OpportunityView({ opp, applicationId, onTodo, onShare, title, in
 
       <div className="grid gap-6 px-5 py-6 @2xl:px-8 @4xl:grid-cols-[minmax(0,1fr)_17rem] @4xl:gap-12 @4xl:py-8">
         <div className="max-w-reading min-w-0 space-y-7">
-          {opp.benefits ? <Section title="What you get"><p className="text-[18px] leading-[28px] font-medium text-ink wrap-anywhere">{opp.benefits}</p></Section> : null}
-          {opp.eligibility ? <Section title="Who can apply"><p className={PROSE}>{opp.eligibility}</p></Section> : null}
+          {opp.benefits ? <Section title="What you get"><Markdown typed links={false} text={opp.benefits} className="text-[18px] leading-[28px] font-medium" /></Section> : null}
+          {opp.eligibility ? <Section title="Who can apply"><Markdown typed links={false} text={opp.eligibility} className="text-ink-secondary" /></Section> : null}
           {requirements.length ? (
             <Section title="What to prepare">
               <ul className="list-disc space-y-1.5 pl-5 text-body text-ink-secondary marker:text-link">
@@ -101,7 +101,7 @@ export function OpportunityView({ opp, applicationId, onTodo, onShare, title, in
               </ul>
             </Section>
           ) : null}
-          {opp.summary ? <Section title="About"><p className={PROSE}>{opp.summary}</p></Section> : null}
+          {opp.summary ? <Section title="About"><Markdown typed links={false} text={opp.summary} className="text-ink-secondary" /></Section> : null}
           <p className="text-footnote text-ink-secondary">
             {FOUND_BY[opp.found_by] ?? FOUND_BY.community}
             {opp.verified_at ? `, checked ${formatAgo(opp.verified_at)}` : ""}

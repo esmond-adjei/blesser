@@ -72,7 +72,7 @@ The logo has three animations. Only its own parts move (the three steps, the sun
 
 - Focus ring: 2px solid `focus` with a 2px offset on every interactive element. It is 5:1 or better on every surface in both themes.
 - `control-border` meets 3:1 on canvas, surface and surface-sunk, for checkboxes and secondary buttons.
-- Longer text people keep, such as notes, uses `MarkdownField` (`@blesser/ui/markdown`): shown formatted, edited in place on a click. Text that is copied into other people's forms stays plain.
+- Longer text people keep, such as notes, uses `MarkdownField` (`@blesser/ui/markdown`): shown formatted, edited in place on a click. Show it elsewhere with `Markdown`, with `links={false}` for text gathered from other sites. Anything that leaves Blesser or sits in a preview goes through `plain`.
 - Text fields are soft on purpose: `input-border` at rest, `input-border-hover` on hover, and on focus the border turns `focus` with a 3px `focus-soft` halo instead of the offset ring.
 - Hover, pressed and highlighted rows and menu items use `highlight`, which is lighter than every surface in dark mode so it always shows.
 - Touch targets are at least 40px (`control-md`); use `control-lg` for primary actions on phones.

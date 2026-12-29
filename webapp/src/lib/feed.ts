@@ -1,6 +1,6 @@
 /** Sections, deadline wording and last-visit memory for the opportunities feed. */
 import * as React from "react"
-import { formatDay } from "@blesser/ui"
+import { formatDay, plain } from "@blesser/ui"
 import { utcMs } from "./format"
 import type { Opportunity, OpportunitySort } from "./types"
 
@@ -67,7 +67,7 @@ const FUNDED = /\b(?:fully funded|full tuition|tuition|stipend|salar(?:y|ied)|fe
 
 /** The part of the listing's own wording that says how much, or that costs are covered; "" when it says neither. */
 export function offerOf(benefits: string): string {
-  const parts = benefits
+  const parts = plain(benefits)
     .split(/;\s*|\.\s+(?=[A-Z])|,\s+|\s*[()]\s*/)
     .map((p) => p.trim().replace(/[.,:]+$/, ""))
     .filter((p) => p && !/\b(?:no|not|without)\b/i.test(p))

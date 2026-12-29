@@ -1,4 +1,4 @@
-import { daysUntil, formatDay } from "@blesser/ui"
+import { daysUntil, formatDay, plain } from "@blesser/ui"
 import type { PublicOpportunity, ShareFormat, SharedTeaser } from "../api"
 import { categoryLabel, kindLabel } from "../format"
 
@@ -76,7 +76,7 @@ export function teaserFromPublic(o: PublicOpportunity): SharedTeaser {
     organization: o.organization,
     category: o.category,
     kind: o.kind,
-    benefits: o.benefits,
+    benefits: plain(o.benefits),
     deadline: o.deadline,
     deadline_date: o.deadline_date,
     rolling: o.rolling,

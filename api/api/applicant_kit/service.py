@@ -9,6 +9,7 @@ from api.autofill.normalization import normalize_question
 from api.core.db import like_pattern
 from api.core.exceptions import NotFoundError
 from api.core.ids import new_id
+from api.core.text import plain
 from api.core.time import utcnow_naive
 
 PROFILE_COMPLETENESS = (
@@ -387,7 +388,9 @@ async def save_answer(session, user_id, req, answer_id=None):
         await owned(session, models.Project, user_id, req.project_id)
     for key, value in req.model_dump().items():
         setattr(row, key, value)
-    row.word_count = len(req.answer.split())
+    row.word_count = sum(
+        any(c.isalnum() for c in word) for word in plain(req.answer).split()
+    )
     row.normalized_question = normalize_question(req.question)
     row.updated_at = utcnow_naive()
     session.add(row)

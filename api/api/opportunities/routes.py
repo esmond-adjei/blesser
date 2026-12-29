@@ -11,6 +11,7 @@ from api.auth.routes import get_current_user
 from api.core.db import get_session
 from api.core.exceptions import NotFoundError
 from api.core.ratelimit import rate_limit
+from api.core.text import plain
 from api.core.time import utcnow_naive
 from api.opportunities import schemas, share
 from api.opportunities import service as opp_service
@@ -120,7 +121,7 @@ async def opportunity_ics(
                 summary=f"Deadline: {opp.title}"
                 + (f" ({opp.organization})" if opp.organization else ""),
                 description="\n\n".join(
-                    p for p in (opp.summary, opp.link or opp.source_url) if p
+                    p for p in (plain(opp.summary), opp.link or opp.source_url) if p
                 ),
                 url=opp.link or opp.source_url,
                 categories=[opp.category, opp_service.kind_label(opp.kind)],

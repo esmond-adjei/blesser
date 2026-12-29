@@ -1,3 +1,4 @@
+import { plain } from "@blesser/ui"
 import type {
   AnswerInput,
   Correction,
@@ -245,9 +246,9 @@ export function projectState(p: ProjectInput): Record<ProjectSection, SectionSta
       needs: missing([[p.name, "name"], [p.tagline, "tagline"], [p.website_url, "website"], [p.sector, "sector"], [p.country, "country"]]),
       summary: joined(stageLabel(p.stage), p.sector, p.country),
     },
-    story: { needs: missing(story), summary: p.problem.trim() },
+    story: { needs: missing(story), summary: plain(p.problem).trim() },
     team: { needs: missing([[team.length, "a team member"]]), summary: firstOf(team.map((m) => m.name.trim() || m.role.trim() || "Unnamed")) },
-    money: { needs: missing([[p.use_of_funds, "use of funds"]]), summary: p.amount_sought.trim() ? `Seeking ${joined([p.currency, p.amount_sought].filter(Boolean).join(" "))}` : p.use_of_funds.trim() },
+    money: { needs: missing([[p.use_of_funds, "use of funds"]]), summary: p.amount_sought.trim() ? `Seeking ${joined([p.currency, p.amount_sought].filter(Boolean).join(" "))}` : plain(p.use_of_funds).trim() },
     documents: { needs: [], summary: p.document_ids.length ? `${p.document_ids.length} ${p.document_ids.length === 1 ? "file" : "files"}` : "" },
     other: { needs: [], summary: joined(...filled(p.custom_fields).map((f) => f.label || f.value)) },
   }

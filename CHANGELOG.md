@@ -4,7 +4,7 @@
 
 ### Blesser
 
-- Notes on applications and to-dos, and the weekly message, show their Markdown formatting; click the text to edit it in place.
+- Notes, saved answers, bios, project details, opportunity descriptions and the weekly message show their Markdown formatting; click the text to edit it in place. Forms filled by the extension, copied answers, captions, previews and calendar entries get plain text. Links and pictures inside opportunity descriptions are never live.
 - The admin menu uses the same icon set as the member app.
 - Admin: a Weekly post page picks the five opportunities closing soonest, lets staff change them, their names and the headline, and gives a picture and message to share on WhatsApp.
 - A public opportunity catalogue for startups, researchers and students in Ghana: grants, accelerators, incubators, fellowships, scholarships, internships, competitions and calls for proposals. Browse without an account; filter by audience, kind, country, closing date and keyword.

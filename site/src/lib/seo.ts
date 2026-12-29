@@ -1,3 +1,4 @@
+import { plain } from "@blesser/ui"
 import type { PublicOpportunity } from "./api"
 import { kindLabel } from "./format"
 
@@ -22,7 +23,7 @@ export function opportunityLd(opp: PublicOpportunity, url: string) {
   const base = {
     "@context": "https://schema.org",
     name: opp.title,
-    description: opp.summary || undefined,
+    description: plain(opp.summary) || undefined,
     url,
     sameAs: opp.link || undefined,
     keywords: [kindLabel(opp.kind), ...opp.tags].join(", "),
@@ -33,7 +34,7 @@ export function opportunityLd(opp: PublicOpportunity, url: string) {
       "@type": "EducationalOccupationalProgram",
       provider,
       applicationDeadline: opp.deadline_date ?? undefined,
-      programPrerequisites: opp.eligibility || undefined,
+      programPrerequisites: plain(opp.eligibility) || undefined,
     }
   if (GRANT_KINDS.has(opp.kind)) return { ...base, "@type": "MonetaryGrant", funder: provider }
   return {

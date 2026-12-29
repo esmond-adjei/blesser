@@ -1,5 +1,6 @@
 ---
-import { buttonVariants, cn, formatDay } from "@blesser/ui"
+import { Markdown } from "@blesser/ui/markdown"
+import { buttonVariants, cn, formatDay, plain } from "@blesser/ui"
 import Base from "../../layouts/Base.astro"
 import NotFound from "../../components/NotFound.astro"
 import ApiErrorSection from "../../components/ApiError.astro"
@@ -46,7 +47,7 @@ const kit = opp && !closed && shareKit && !(shareKit instanceof ApiError) ? shar
 const applyUrl = opp && isHttpUrl(opp.link) ? opp.link : opp && isHttpUrl(opp.source_url) ? opp.source_url : null
 const checked = opp ? checkedAgo(opp.verified_at) : null
 const description = opp
-  ? [opp.organization, opp.summary].filter(Boolean).join(": ").slice(0, 300) || `${kindLabel(opp.kind)} on Blesser`
+  ? [opp.organization, plain(opp.summary)].filter(Boolean).join(": ").slice(0, 300) || `${kindLabel(opp.kind)} on Blesser`
   : undefined
 const deadlineText = !opp
   ? ""
@@ -128,13 +129,13 @@ const sourceWording =
             {opp.benefits && (
               <section>
                 <h2 class="m-0 text-title-3 text-ink">What you get</h2>
-                <p class="m-0 mt-2 text-[20px] leading-[30px] font-medium whitespace-pre-line text-ink">{opp.benefits}</p>
+                <Markdown typed links={false} text={opp.benefits} className="mt-2 text-[20px] leading-[30px] font-medium" />
               </section>
             )}
             {sections.map((s) => (
               <section>
                 <h2 class="m-0 text-title-3 text-ink">{s.title}</h2>
-                {s.text && <p class="m-0 mt-2 whitespace-pre-line text-ink-secondary">{s.text}</p>}
+                {s.text && <Markdown typed links={false} text={s.text} className="mt-2 text-ink-secondary" />}
                 {s.list && (
                   <ul class="m-0 mt-2 list-disc space-y-1.5 pl-5 text-ink-secondary marker:text-link">
                     {s.list.map((r) => <li>{r}</li>)}

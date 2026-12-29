@@ -559,9 +559,6 @@
     font-size: 16px;
     line-height: 25px;
   }
-  .listing-prose {
-    white-space: pre-line;
-  }
   .listing-part ul {
     display: grid;
     gap: 4px;

@@ -2,7 +2,7 @@ import * as React from "react"
 import { Plus, X } from "lucide-react"
 import { toast } from "sonner"
 import { Button, Field, Input, cn } from "@blesser/ui"
-import { MarkdownField } from "@blesser/ui/markdown"
+import { Markdown, MarkdownField } from "@blesser/ui/markdown"
 import { useApplicationMutations } from "../../lib/applications"
 import { useTodoMutations, useTodos } from "../../lib/opportunities"
 import { toastError } from "../../lib/toast"
@@ -25,7 +25,7 @@ export function ApplicationDetail({ app, heading: Heading = "h3" }: { app: Appli
   return (
     <div className="grid gap-7 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:gap-12">
       <div className="min-w-0 space-y-6">
-        {app.benefits ? <p className="text-[17px] leading-[26px] font-medium text-ink">{app.benefits}</p> : null}
+        {app.benefits ? <Markdown typed links={false} text={app.benefits} className="text-[17px] leading-[26px] font-medium" /> : null}
         <section>
           <Heading className="mb-1.5 text-title-3 text-ink">What to prepare</Heading>
           <ul>

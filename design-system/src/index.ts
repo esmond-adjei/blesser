@@ -1,4 +1,5 @@
 export { cn, daysUntil, formatDay } from "./lib"
+export { plain } from "./plain"
 export { Button, buttonVariants, type ButtonProps } from "./components/Button"
 export { Chip, chipVariants, type ChipProps, type ChipTone } from "./components/Chip"
 export { Countdown, type CountdownProps } from "./components/Countdown"

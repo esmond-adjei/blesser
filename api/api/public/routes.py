@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.core.db import get_session
 from api.core.exceptions import NotFoundError
 from api.core.ratelimit import enforce
+from api.core.text import plain
 from api.editorial import models as m
 from api.editorial import service as editorial
 from api.opportunities import service, share, weekly
@@ -100,7 +101,7 @@ async def calendar(slug: str, session: AsyncSession = Depends(get_session)):
                 uid=f"opportunity-{row.id}@blesser",
                 day=row.deadline_date,
                 summary=f"Deadline: {row.title}",
-                description=row.summary,
+                description=plain(row.summary),
                 url=row.link or row.source_url,
             )
         )

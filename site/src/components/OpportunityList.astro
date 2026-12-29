@@ -1,4 +1,5 @@
 ---
+import { plain } from "@blesser/ui"
 import { SiteCard } from "./SiteCard"
 import type { PublicOpportunity } from "../lib/api"
 import { PAGE_SIZE } from "../lib/listing"
@@ -28,7 +29,7 @@ const { items, listing = false, showKind = true, lead = false } = Astro.props
           "data-kind": opp.kind,
           "data-deadline": opp.rolling ? "" : (opp.deadline_date ?? ""),
           "data-published": opp.published_at ?? "",
-          "data-text": [opp.title, opp.organization, opp.summary, opp.benefits, ...opp.tags].join(" ").toLowerCase(),
+          "data-text": [opp.title, opp.organization, plain(opp.summary), plain(opp.benefits), ...opp.tags].join(" ").toLowerCase(),
         })}
       >
         <SiteCard opp={opp} showKind={showKind} lead={lead && i === 0} />

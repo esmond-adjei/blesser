@@ -46,4 +46,4 @@ const COMPONENTS: Components = {
   table: ({ children }) => <div className="nice-scroll overflow-x-auto rounded-md border border-separator"><table>{children}</table></div>,
 }
 
-export const Markdown = (props: { text: string; className?: string }) => <Base {...props} components={COMPONENTS} />
+export const Markdown = (props: { text: string; className?: string; typed?: boolean }) => <Base {...props} components={COMPONENTS} />

@@ -48,6 +48,7 @@ const theme = [
   header,
   '@source "./components";',
   '@source "./controls";',
+  '@source "./markdown";',
   "",
   '@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));',
   "",

@@ -5,7 +5,12 @@ import { cn } from "../lib"
 
 const COMPONENTS: Components = {
   a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>,
+  // A picture in someone else's text could report who opened the page.
+  img: ({ alt }) => <>{alt}</>,
 }
+const UNLINKED: Components = { a: ({ children }) => <>{children}</> }
+const READING: Components = { h1: ({ children }) => <h3>{children}</h3>, h2: ({ children }) => <h3>{children}</h3> }
+const BREAKS = "[&_p]:whitespace-pre-line [&_li:not(:has(>p))]:whitespace-pre-line"
 
 const STYLE = [
   "text-body text-ink wrap-anywhere [&>*+*]:mt-3",
@@ -17,10 +22,20 @@ const STYLE = [
   "[&_table]:w-full [&_table]:text-callout [&_table]:wrap-break-word [&_:is(th,td)]:min-w-24 [&_th]:border-b [&_th]:border-separator [&_th]:bg-surface-sunk [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_td]:border-b [&_td]:border-separator [&_td]:px-3 [&_td]:py-2 [&_tr:last-child_td]:border-b-0",
 ].join(" ")
 
-export function Markdown({ text, className, components }: { text: string; className?: string; components?: Components }): React.ReactElement {
+export interface MarkdownProps {
+  text: string
+  className?: string
+  components?: Components
+  /** Text people typed: line breaks show as typed, and headings stay below the page's own. */
+  typed?: boolean
+  /** Off for text gathered from other sites, where a link could lead anywhere. */
+  links?: boolean
+}
+
+export function Markdown({ text, className, components, typed, links = true }: MarkdownProps): React.ReactElement {
   return (
-    <div className={cn(STYLE, className)}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ ...COMPONENTS, ...components }}>{text}</ReactMarkdown>
+    <div className={cn(STYLE, typed && BREAKS, className)}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ ...COMPONENTS, ...(typed && READING), ...components, ...(!links && UNLINKED) }}>{text}</ReactMarkdown>
     </div>
   )
 }

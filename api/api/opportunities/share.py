@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from api.auth import security
 from api.core.config import settings
+from api.core.text import plain
 from api.opportunities import models as m
 
 SHORT_LIMIT = 280
@@ -208,7 +209,7 @@ def short_caption(opp: m.Opportunity, share_url: str) -> str:
         return " ".join(parts)
 
     title, org = _sentence(opp.title), clip(_sentence(opp.organization), 60)
-    benefit = _sentence(opp.benefits.split("\n")[0] if opp.benefits else "")
+    benefit = _sentence(plain(opp.benefits).split("\n")[0])
     text = build(title, org, benefit)
     if len(text) > SHORT_LIMIT and benefit:
         room = SHORT_LIMIT - len(build(title, org, "")) - 2
@@ -232,8 +233,8 @@ def standard_caption(opp: m.Opportunity, share_url: str) -> str:
         lines.append(f"Offered by {org}")
     lines.append("")
     if opp.benefits:
-        lines.append(_squash(opp.benefits))
-    if eligibility := _first_short_sentence(opp.eligibility):
+        lines.append(_squash(plain(opp.benefits)))
+    if eligibility := _first_short_sentence(plain(opp.eligibility)):
         lines.append(eligibility)
     lines.append(f"Deadline: {deadline_text(opp)}")
     lines += [
@@ -254,7 +255,7 @@ def hashtag_caption(opp: m.Opportunity, share_url: str) -> str:
         lines.append(f"Offered by {org}")
     lines.append("")
     if opp.benefits:
-        lines.append(clip(opp.benefits, 200))
+        lines.append(clip(plain(opp.benefits), 200))
     lines += [
         f"Deadline: {deadline_text(opp)}",
         "",
@@ -309,7 +310,7 @@ def teaser(opp: m.Opportunity) -> SharedTeaser:
         organization=_squash(opp.organization),
         category=opp.category,
         kind=opp.kind,
-        benefits=_squash(opp.benefits),
+        benefits=_squash(plain(opp.benefits)),
         deadline=deadline_text(opp),
         deadline_date=opp.deadline_date,
         rolling=bool(opp.rolling),

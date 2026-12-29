@@ -33,12 +33,13 @@ function clickedOffset(root: HTMLElement, x: number, y: number, source: string):
 }
 
 /** Text shown formatted; a click, or Enter on the focused field, edits it in place. */
-export function MarkdownField({ value, toMarkdown, className, id, onBlur, onFocus, disabled, ...props }: MarkdownFieldProps) {
+export function MarkdownField({ value, toMarkdown, className, id, onBlur, onFocus, disabled, rows, style, ...props }: MarkdownFieldProps) {
   const [editing, setEditing] = React.useState(false)
   const area = React.useRef<HTMLTextAreaElement>(null)
   const caret = React.useRef<number | null>(null)
   const pressed = React.useRef(false)
   const reading = !editing && value.trim() !== ""
+  const box = rows ? { minHeight: `calc(${rows}lh + 1rem + 2px)`, ...style } : style
 
   const edit = (at: number) => {
     if (disabled) return
@@ -86,10 +87,11 @@ export function MarkdownField({ value, toMarkdown, className, id, onBlur, onFocu
       <div
         className={cn(
           controlClass,
-          "relative min-h-24 cursor-text py-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus",
+          "relative min-h-24 cursor-text py-2 has-aria-invalid:border-critical focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus",
           disabled && "cursor-not-allowed opacity-50",
           className,
         )}
+        style={box}
         onClick={(e) => {
           if ((e.target as Element).closest("a")) return
           if (!window.getSelection()?.isCollapsed) return
@@ -101,11 +103,13 @@ export function MarkdownField({ value, toMarkdown, className, id, onBlur, onFocu
           id={id}
           disabled={disabled}
           aria-label={props["aria-label"]}
+          aria-describedby={props["aria-describedby"]}
+          aria-invalid={props["aria-invalid"]}
           aria-description="Edit"
           className="sr-only"
           onClick={(e) => { e.stopPropagation(); edit(value.length) }}
         />
-        <Markdown text={toMarkdown ? toMarkdown(value) : value} className="text-[length:inherit] leading-[inherit] [&_p]:whitespace-pre-line [&_li:not(:has(>p))]:whitespace-pre-line" />
+        <Markdown typed text={toMarkdown ? toMarkdown(value) : value} className="text-[length:inherit] leading-[inherit]" />
       </div>
     )
   return (
@@ -115,6 +119,7 @@ export function MarkdownField({ value, toMarkdown, className, id, onBlur, onFocu
       id={id}
       value={value}
       disabled={disabled}
+      style={box}
       className={cn("field-sizing-content", className)}
       onFocus={(e) => { setEditing(true); onFocus?.(e) }}
       onBlur={(e) => { onBlur?.(e); finish() }}

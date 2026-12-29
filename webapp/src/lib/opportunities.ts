@@ -1,3 +1,4 @@
+import { plain } from "@blesser/ui"
 /** Opportunity catalogue, to-dos and calendar hooks, plus labels and calendar links. */
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { CountdownProps } from "@blesser/ui"
@@ -78,7 +79,7 @@ export function googleCalendarUrl(opp: Opportunity): string | null {
     action: "TEMPLATE",
     text: `Deadline: ${opp.title}${opp.organization ? ` (${opp.organization})` : ""}`,
     dates: `${start}/${nextDayCompact(opp.deadline_date)}`,
-    details: [opp.summary, opp.link || opp.source_url].filter(Boolean).join("\n\n"),
+    details: [plain(opp.summary), opp.link || opp.source_url].filter(Boolean).join("\n\n"),
   })
   return `https://calendar.google.com/calendar/render?${params.toString()}`
 }

@@ -5,8 +5,8 @@ import {
   Field,
   OpportunityCard,
   Textarea,
-  daysUntil,
-} from "@blesser/ui";
+  daysUntil, plain } from "@blesser/ui";
+import { MarkdownField } from "@blesser/ui/markdown";
 import { DateField, Select } from "@blesser/ui/controls";
 import * as api from "../lib/api";
 import {
@@ -279,7 +279,8 @@ function EditorForm({
             />
             {largeFields.map(([key, label]) => (
               <Field key={key} label={label}>
-                <Textarea
+                <MarkdownField
+                  rows={4}
                   value={draft[key]}
                   onChange={(e) =>
                     setDraft({ ...draft, [key]: e.target.value })
@@ -508,7 +509,7 @@ function EditorForm({
             }}
             trackDisabled
           >
-            <p>{draft.summary}</p>
+            <p>{plain(draft.summary)}</p>
           </OpportunityCard>
         </aside>
       </div>

@@ -2,7 +2,8 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Copy, Plus, RefreshCw, Search, Trash2 } from "lucide-react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { Button, Field, Input, Textarea, buttonVariants, cn } from "@blesser/ui"
+import { Button, Field, Input, Textarea, buttonVariants, cn, plain } from "@blesser/ui"
+import { MarkdownField } from "@blesser/ui/markdown"
 import { Centred } from "../../components/feedback/Centred"
 import { Corrections } from "../../components/kit/Corrections"
 import { SaveStatus, Saver } from "../../components/kit/Saver"
@@ -121,7 +122,7 @@ export function AnswersTab({ corrections = false }: { corrections?: boolean }) {
                     className={cn("block w-full cursor-pointer px-4 py-4 text-left transition-colors duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus md:px-5", on ? "bg-forest-soft" : "hover:bg-highlight")}
                   >
                     <span className="line-clamp-2 text-headline text-ink">{a.question || "Untitled question"}</span>
-                    {a.answer ? <span className="mt-1 line-clamp-2 text-callout font-normal text-ink-secondary">{a.answer}</span> : null}
+                    {a.answer ? <span className="mt-1 line-clamp-2 text-callout font-normal text-ink-secondary">{plain(a.answer)}</span> : null}
                     <span className="mt-1.5 block truncate text-footnote text-ink-secondary">
                       {[!a.question || !a.answer ? "Draft" : `${a.word_count} ${a.word_count === 1 ? "word" : "words"}`, project?.name, ...a.tags.slice(0, 2)].filter(Boolean).join(", ")}
                     </span>
@@ -181,14 +182,14 @@ function AnswerEditor({ initial, projects, onBack, onDeleted }: { initial: Answe
   const blank = !a.question.trim() && !a.answer.trim()
   // An untouched editor counts against its example question, which shows that the limit is read from there.
   const limit = limitFromQuestion(blank ? EXAMPLE : a.question)
-  const status = limitStatus(a.answer, limit)
+  const status = limitStatus(plain(a.answer), limit)
   const unit = limit?.unit === "characters" ? "characters" : status.used === 1 ? "word" : "words"
   const questionRef = React.useRef<HTMLTextAreaElement | null>(null)
   const counterId = React.useId()
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(a.answer.trim())
+      await navigator.clipboard.writeText(plain(a.answer).trim())
       toastSuccess("Answer copied")
     } catch (err) {
       toastError(err, "Couldn't copy the answer")
@@ -238,7 +239,7 @@ function AnswerEditor({ initial, projects, onBack, onDeleted }: { initial: Answe
               {status.over ? `, ${status.used - limit!.count} over` : ""}
             </span>
           </div>
-          <Textarea
+          <MarkdownField
             id={`${counterId}-answer`}
             aria-describedby={counterId}
             aria-invalid={status.over || undefined}

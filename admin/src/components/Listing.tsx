@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button, DaysSun, StepsScene, cn, formatDay } from "@blesser/ui";
+import { Markdown } from "@blesser/ui/markdown";
 import { ActionMenuButton } from "@blesser/ui/controls";
 import { Eye, EyeOff, MapPin, Pencil, Shapes } from "lucide-react";
 import * as api from "../lib/api";
@@ -51,7 +52,14 @@ export function Listing({
   const live = item.status === "published";
   const requirements = [...new Set(item.requirements)];
   const text = (value: string) =>
-    value ? <p className="listing-prose">{value}</p> : null;
+    value ? (
+      <Markdown
+        typed
+        links={false}
+        text={value}
+        className="text-[length:inherit] leading-[inherit]"
+      />
+    ) : null;
   return (
     <article className="listing-view">
       <header className="listing-hero">

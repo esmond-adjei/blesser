@@ -3,7 +3,8 @@ import { Combobox, DateField, MonthField, Select, type Option, Switch } from "@b
 import * as React from "react"
 import { ChevronDown, Plus, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
-import { Button, Field, Textarea, cn } from "@blesser/ui"
+import { Button, Field, cn } from "@blesser/ui"
+import { MarkdownField } from "@blesser/ui/markdown"
 import { DialogBody, DialogHeader } from "../ui/dialog"
 
 export function FormGrid({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -60,7 +61,7 @@ export function TextAreaField({ label, value, onChange, rows = 4, maxLength, pla
   ) : undefined
   return (
     <Field label={label} hint={note} className="sm:col-span-2">
-      <Textarea value={value} onChange={(e) => onChange(e.target.value)} rows={rows} maxLength={maxLength} placeholder={placeholder} className="min-h-0 text-callout" />
+      <MarkdownField value={value} onChange={(e) => onChange(e.target.value)} rows={rows} maxLength={maxLength} placeholder={placeholder} className="min-h-0 text-callout" />
     </Field>
   )
 }

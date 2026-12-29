@@ -1,0 +1,15 @@
+[
+  ["Plain text stays.\nSecond line", "Plain text stays.\nSecond line"],
+  ["**Bold**, *italic*, __strong__ and _soft_", "Bold, italic, strong and soft"],
+  ["***both*** and ~~gone~~ and `code`", "both and gone and code"],
+  ["## Traction\n\n* 40 farms\n- 3 districts\n1. First", "Traction\n\n- 40 farms\n- 3 districts\n1. First"],
+  ["> We cut losses by half", "We cut losses by half"],
+  ["See [our site](https://siwa.example/a_b_c) or <https://siwa.example>", "See our site (https://siwa.example/a_b_c) or https://siwa.example"],
+  ["[https://siwa.example](https://siwa.example) ![logo](https://siwa.example/l.png)", "https://siwa.example logo"],
+  ["5 * 3 * 2 and 5*3*2, snake_case_name, C# and #1", "5 * 3 * 2 and 5*3*2, snake_case_name, C# and #1"],
+  ["https://x.example/_a_/*b* and ama_k_o@example.com", "https://x.example/_a_/*b* and ama_k_o@example.com"],
+  ["\\*not bold\\* and 4.5\\*", "*not bold* and 4.5*"],
+  ["+ 233 24 000 0000", "+ 233 24 000 0000"],
+  ["```\nrun it\n```\nDone\n\n---", "run it\nDone\n\n"],
+  ["**Ɛkɔm** ne *ɔhaw*", "Ɛkɔm ne ɔhaw"]
+]

@@ -1,4 +1,4 @@
-import { DaysSun, buttonVariants, cn } from "@blesser/ui"
+import { DaysSun, buttonVariants, cn, plain } from "@blesser/ui"
 import type { PublicOpportunity } from "../lib/api"
 import { registerUrl, withBase } from "../lib/config"
 import { countdownFor, isClosed, kindLabel } from "../lib/format"
@@ -37,7 +37,7 @@ export function SiteCard({ opp, showKind, lead }: { opp: PublicOpportunity; show
           </a>
         </h3>
         {opp.organization ? <p className="m-0 mt-1 line-clamp-1 text-callout text-ink-secondary">{opp.organization}</p> : null}
-        {opp.benefits ? <p className={cn("m-0 mt-2 line-clamp-2 text-callout text-ink", lead && "@2xl:mt-4 @2xl:line-clamp-4 @2xl:text-body")}>{opp.benefits}</p> : null}
+        {opp.benefits ? <p className={cn("m-0 mt-2 line-clamp-2 text-callout text-ink", lead && "@2xl:mt-4 @2xl:line-clamp-4 @2xl:text-body")}>{plain(opp.benefits)}</p> : null}
         <div className="mt-auto flex items-center gap-x-4 pt-2 text-callout text-ink-secondary">
           {showKind ? <span className="shrink-0">{kindLabel(opp.kind)}</span> : null}
           {opp.location ? (

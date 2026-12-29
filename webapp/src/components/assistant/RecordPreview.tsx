@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { buttonVariants, cn } from "@blesser/ui"
+import { buttonVariants, cn, plain } from "@blesser/ui"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../ui/shadcn/sheet"
 import { useIsMobile } from "@blesser/ui/controls"
 import type { AssistantSource } from "../../lib/assistant"
@@ -61,14 +61,14 @@ function KitPreview({ target, onClose }: { target: Ref | null; onClose: () => vo
     title = project?.name ?? ""
     subtitle = project?.tagline ?? ""
     href = `/kit/projects/${target?.id}`
-    body = project ? <Fields rows={[["Stage", sentence(project.stage)], ["Sector", project.sector], ...PROJECT_FIELDS.map(([key, label]): [string, string] => [label, String((project as unknown as Record<string, unknown>)[key] ?? "")])]} /> : null
+    body = project ? <Fields rows={[["Stage", sentence(project.stage)], ["Sector", project.sector], ...PROJECT_FIELDS.map(([key, label]): [string, string] => [label, plain(String((project as unknown as Record<string, unknown>)[key] ?? ""))])]} /> : null
   } else if (kind === "answer") {
     const answer = answers.data?.find((row) => row.id === target?.id)
     title = answer?.question ?? ""
     subtitle = answer ? `${answer.word_count} words` : ""
     href = "/kit/answers"
-    copy = answer?.answer ?? ""
-    body = answer ? <Markdown text={answer.answer} /> : null
+    copy = plain(answer?.answer ?? "")
+    body = answer ? <Markdown typed text={answer.answer} /> : null
   } else if (kind === "document") {
     const doc = documents.data?.find((row) => row.id === target?.id)
     title = doc?.title ?? ""
